@@ -1,23 +1,23 @@
 /* =============================================================================
- * Mây Tiles – audio.js
- *  - Nhạc nền Home: "slowed + reverb" NHẸ  (tua chậm ~14%, vang ngắn tự tạo, KHÔNG có delay hồi tiếp
- *    nên không bị ù / ong tai như bản trước).
- *  - Phát bài khi chơi, đồng hồ âm thanh chuẩn mẫu (ctx.currentTime) để khớp note.
- *  - Toàn bộ SFX được tổng hợp bằng code (chuông thuỷ tinh đúng cao độ giai điệu, whoosh, riser...).
+ * Cloud Tiles – audio.js
+ *  - Home music: a LIGHT "slowed + reverb" loop. The slowed hook (0.86x tempo, ORIGINAL PITCH) is
+ *    time-stretched offline with Rubber Band (assets/music/lobby.mp3), so it is not pitched down.
+ *    A short generated reverb is added with no feedback delay, so there is no ringing.
+ *  - In-game playback uses the sample-accurate audio clock (ctx.currentTime) so notes stay in sync.
+ *  - All SFX are synthesized in code (glass bells on the melody's own pitch, whoosh, risers...).
  * ========================================================================== */
 (function () {
   const A = (MT.Audio = {});
   let ctx, master, comp, sfxBus, convolver, revSend, revWet, analyser;
-  let buf = null, lobby = null, song = null, holdVoice = null;
+  let buf = null, lobbyBuf = null, lobby = null, song = null, holdVoice = null;
   let fCtx = 0, fPerf = 0, lat = 0;
-  const LOBBY_RATE = 0.86;      // tua chậm: 0.86x  (hơi trầm xuống ~2.6 bán cung, đúng chất slowed)
-  const LOBBY_XFADE = 1.6;      // giây giao thoa giữa 2 vòng lặp
+  const LOBBY_XFADE = 1.6;      // seconds of crossfade between two loop passes
   A.offset = +(localStorage.getItem('mt_off') || 0);
   A.volume = 1;
 
-  /* ---------- khởi tạo ---------- */
+  /* ---------- init ---------- */
   function makeIR(sec) {
-    // Vang "nhẹ": đuôi ngắn, tối dần (lọc thấp tăng theo thời gian), có pre-delay 22ms, chuẩn hoá năng lượng = 1
+    // "Light" reverb: short tail that darkens over time, 22 ms pre-delay, unit-energy normalised
     const sr = ctx.sampleRate, n = Math.floor(sec * sr), ir = ctx.createBuffer(2, n, sr), pre = Math.floor(0.022 * sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = ir.getChannelData(ch); let lp = 0, e = 0;
@@ -65,31 +65,47 @@
     buf = await ctx.decodeAudioData(ab);
     return buf;
   };
+  /* pre-stretched lobby loop (0.86x tempo, same pitch) */
+  A.loadLobby = async function () {
+    if (lobbyBuf) return lobbyBuf;
+    try {
+      let ab;
+      if (window.LOBBY_B64) {
+        const b = atob(window.LOBBY_B64), u = new Uint8Array(b.length);
+        for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        ab = u.buffer;
+      } else {
+        ab = await (await fetch('assets/music/lobby.mp3')).arrayBuffer();
+      }
+      lobbyBuf = await ctx.decodeAudioData(ab);
+    } catch (e) { console.warn('lobby loop unavailable', e); }
+    return lobbyBuf;
+  };
   A.duration = () => (buf ? buf.duration : 0);
   A.ready = () => !!buf;
 
-  /* mỗi frame: chụp (ctx time, perf time) để quy đổi thời điểm sự kiện chạm -> thời gian bài hát */
+  /* every frame: snapshot (ctx time, perf time) to convert a touch event's timestamp -> song time */
   A.frame = function () { if (ctx) { fCtx = ctx.currentTime; fPerf = performance.now(); lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0); } };
 
-  /* ---------- nhạc nền Home (slowed + reverb nhẹ) ---------- */
+  /* ---------- Home music (slowed + light reverb) ---------- */
   A.startLobby = function (hook, vol = 0.9) {
-    if (!buf || lobby) { if (lobby) A.duckLobby(vol, 0.8); return; }
+    if (!lobbyBuf || lobby) { if (lobby) A.duckLobby(vol, 0.8); return; }
     const bus = ctx.createGain(); bus.gain.value = 0;
     const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 7400; tone.Q.value = 0.4;
     const warm = ctx.createBiquadFilter(); warm.type = 'lowshelf'; warm.frequency.value = 220; warm.gain.value = 2.5;
     const dry = ctx.createGain(); dry.gain.value = 1;
-    const send = ctx.createGain(); send.gain.value = 0.30;               // lượng vang: nhẹ
+    const send = ctx.createGain(); send.gain.value = 0.30;               // reverb amount: light
     bus.connect(warm); warm.connect(tone); tone.connect(dry); dry.connect(analyser); analyser.connect(master); tone.connect(send); send.connect(revSend);
     lobby = { bus, hook, timer: 0, segs: [], vol };
     bus.gain.setTargetAtTime(vol, ctx.currentTime, 0.9);
-    const len = (hook.end - hook.start) / LOBBY_RATE;
+    const len = lobbyBuf.duration;
     const seg = (when) => {
       if (!lobby) return;
       const src = ctx.createBufferSource(), env = ctx.createGain();
-      src.buffer = buf; src.playbackRate.value = LOBBY_RATE;
+      src.buffer = lobbyBuf;                                           // already slowed, pitch untouched
       env.gain.setValueAtTime(0.0001, when); env.gain.linearRampToValueAtTime(1, when + LOBBY_XFADE);
       env.gain.setValueAtTime(1, when + len - LOBBY_XFADE); env.gain.linearRampToValueAtTime(0.0001, when + len);
-      src.connect(env); env.connect(bus); src.start(when, hook.start, hook.end - hook.start + 0.05); src.stop(when + len + 0.1);
+      src.connect(env); env.connect(bus); src.start(when, 0); src.stop(when + len + 0.1);
       lobby.segs.push(src);
       const next = when + len - LOBBY_XFADE;
       lobby.timer = setTimeout(() => seg(next), Math.max(50, (next - ctx.currentTime - 0.5) * 1000));
@@ -106,7 +122,7 @@
   A.lobbyOn = () => !!lobby;
   A.spectrum = function (arr) { if (analyser) analyser.getByteFrequencyData(arr); };
 
-  /* ---------- phát bài khi chơi ---------- */
+  /* ---------- song playback during play ---------- */
   A.songStart = function (delay = 3.6) {
     A.songStop();
     const src = ctx.createBufferSource(), gain = ctx.createGain();
@@ -123,7 +139,7 @@
   A.resume = () => ctx && ctx.resume();
   A.setOffset = (v) => { A.offset = v; try { localStorage.setItem('mt_off', v); } catch (e) {} };
 
-  /* ---------- SFX tổng hợp ---------- */
+  /* ---------- synthesized SFX ---------- */
   const now = () => ctx.currentTime;
   function tone({ f, f2, type = 'sine', dur = 0.3, vol = 0.1, att = 0.004, send = 0.2, when = 0, bus = sfxBus, q }) {
     const t = now() + when, o = ctx.createOscillator(), g = ctx.createGain();
@@ -146,7 +162,7 @@
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function bellFreq(midi) { let f = hz(midi); while (f < 520) f *= 2; while (f > 1250) f /= 2; return f; }
 
-  /* chuông thuỷ tinh: đánh đúng cao độ giai điệu -> người chơi như đang "gảy" bài hát */
+  /* glass bell: hits the melody's exact pitch -> the player feels like they're "playing" the song */
   A.hit = function (midi, perfect, lane) {
     if (!ctx) return;
     const f = bellFreq(midi || 60 + lane * 2), v = perfect ? 0.1 : 0.06;

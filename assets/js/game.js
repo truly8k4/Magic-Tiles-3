@@ -1,15 +1,15 @@
 /* =============================================================================
- * Mây Tiles – game.js
- * Gameplay: lane, tile pha lê (tap / hold / double / nốt vàng), chấm điểm, combo,
- * chế độ Aurora (fever), thanh tiến độ 3 sao + vương miện, và toàn bộ hiệu ứng khi đánh.
- * Đồng hồ: lấy từ AudioContext (A.songTimeAt) nên note khớp nhạc kể cả khi tụt FPS.
+ * Cloud Tiles – game.js
+ * Gameplay: lanes, crystal tiles (tap / hold / double / gold note), scoring, combo,
+ * Aurora mode (fever), 3-star + crown progress bar, and all hit effects.
+ * Clock: taken from the AudioContext (A.songTimeAt), so notes stay in sync with the music even when FPS drops.
  * ========================================================================== */
 (function () {
   const { TAU, clamp, lerp, rand, rgb, hex, lighten, rr, starPath, glow, sparkle, ease } = MT;
   const A = MT.Audio, FX = MT.FX, Scene = MT.Scene;
   const Gm = (MT.Game = {});
 
-  /* màu theo làn: dải cực quang xanh ngọc -> xanh tím -> hồng -> cam đào */
+  /* per-lane colors: aurora band cyan -> blue-violet -> pink -> peach */
   const LC = [
     { a: '#a6f7ff', b: '#1d93ff', glow: '#35e6ff' },
     { a: '#cdd3ff', b: '#6552ff', glow: '#8a7cff' },
@@ -28,7 +28,7 @@
   const ptr = new Map(); let streaks = [], hud = {}, lastCount = 99, dispScore = 0, ready = false;
   Gm.bot = false; Gm.onFinish = null; Gm.onPause = null;
 
-  /* ---------- khởi tạo ---------- */
+  /* ---------- init ---------- */
   Gm.init = function (canvas) {
     cv = canvas; g = cv.getContext('2d');
     const $ = (id) => document.getElementById(id);
@@ -57,7 +57,7 @@
   Gm.state = () => state;
   Gm.colors = LC;
 
-  /* ---------- bắt đầu / dừng ---------- */
+  /* ---------- start / stop ---------- */
   function buildTiles(notes) {
     const out = [];
     notes.forEach((n, i) => {
@@ -94,7 +94,7 @@
   Gm.prepareResume = function () { lastResume = T < 0 ? 'count' : 'play'; };
   Gm.resumeNow = function () { state = lastResume; A.resume(); };
 
-  /* ---------- chấm điểm ---------- */
+  /* ---------- scoring ---------- */
   const stars = () => (S.pts / S.maxPts);
   function addScore(base, perfectHit) {
     const mult = 1 + Math.min(S.combo, 100) / 50;
@@ -151,10 +151,10 @@
     FX.burst(Gm.laneX(tile.l), hy + 8, { n: 6, color: ['#7c6fb0', '#a99be0'], speed: 140, dir: Math.PI / 2, spread: 1.1, grav: 200, size: 0.8 });
   }
 
-  /* ---------- nhập liệu ---------- */
+  /* ---------- input ---------- */
   Gm.press = function (l, perf) {
     if (state !== 'play' && state !== 'count') return;
-    if (down[l] && !Gm.bot) { /* đã giữ làn này */ }
+    if (down[l] && !Gm.bot) { /* lane already held */ }
     down[l] = true; padP[l] = 1;
     const now = A.songTimeAt(perf || performance.now());
     let best = null, bd = 9;
@@ -184,7 +184,7 @@
     showJudge('perfect');
   }
 
-  /* ---------- cập nhật ---------- */
+  /* ---------- update ---------- */
   function updateHud(dt) {
     dispScore += (S.score - dispScore) * Math.min(1, dt * 9); const v = Math.round(dispScore); if (hud.score.textContent !== String(v)) hud.score.textContent = v;
     const ratio = clamp(S.pts / S.maxPts, 0, 1); hud.fill.style.width = (ratio * 100).toFixed(2) + '%';
@@ -213,18 +213,18 @@
       if (c !== lastCount) { lastCount = c; showCount(c); }
     } else if (lastCount !== -1) { lastCount = -1; hud.cd.className = 'cd'; }
 
-    // nhịp (bg + lane)
+    // beat (bg + lane)
     const beats = chart.beats;
     while (beatIdx < beats.length && beats[beatIdx] <= T) { const down4 = beatIdx % 4 === 0; Scene.pulse(down4 ? 1.1 : 0.55); beatGlow = down4 ? 1 : 0.6; beatIdx++; }
 
     // bot
     if (Gm.bot) botTick();
 
-    // hold ticks + kết thúc hold
+    // hold ticks + end of hold
     for (let i = lo; i < tiles.length; i++) {
       const n = tiles[i]; if (n.t - T > LEAD + 0.5) break;
       if (n.state === 'holding') {
-        if (T >= n.t + n.d) { completeHold(n); if (!Gm.bot) { /* người chơi vẫn giữ tay: bỏ qua */ } }
+        if (T >= n.t + n.d) { completeHold(n); if (!Gm.bot) { /* player is still holding: ignore */ } }
         else {
           while (T - n.tickT >= 0.16) { n.tickT += 0.16; S.score += Math.round(14 * (S.feverOn ? 2 : 1)); gainMeter(0.004); pillar[n.l] = Math.max(pillar[n.l], 0.7); FX.burst(Gm.laneX(n.l), hy, { n: 3, color: [LC[n.l].glow, '#fff'], speed: 160, dir: -Math.PI / 2, spread: 0.9, grav: 200, size: 0.8 }); }
           if (!down[n.l] && !Gm.bot) { n.state = 'broken'; A.holdStop(); }
@@ -239,13 +239,13 @@
       if (Math.random() < dt * 22) FX.burst(rand(0, W), H * 0.85, { n: 1, color: ['#ffe27a', '#ff62e8', '#35e6ff'][(Math.random() * 3) | 0], speed: 60, dir: -Math.PI / 2, spread: 0.4, grav: -120, size: 1.2, life: 2 });
       if (S.feverLeft <= 0) { S.feverOn = false; S.meter = 0; Scene.setFever(0); hud.screen.classList.remove('fever'); hud.gaugeBox.classList.remove('full'); A.whoosh(-1); }
     }
-    // nốt vàng lấp lánh
+    // gold note sparkle
     for (let i = lo; i < tiles.length && tiles[i].t - T < LEAD; i++) {
       const n = tiles[i]; if (n.gold && n.state === 'wait' && Math.random() < dt * 9) { const y = hy - (n.t - T) * sp; FX.burst(Gm.laneX(n.l) + rand(-lw * 0.35, lw * 0.35), y + rand(-tapH * 0.4, tapH * 0.4), { n: 1, color: '#ffe27a', speed: 30, grav: 40, size: 0.9, life: 1.2 }); }
     }
     updateHud(dt);
 
-    // hết bài
+    // end of song
     if (!finished && T >= endAt) { finished = true; finish(); }
   };
 
@@ -279,18 +279,18 @@
   }
   Gm.debugFinish = (res) => Gm.onFinish && Gm.onFinish(res);
 
-  /* ---------- VẼ ---------- */
+  /* ---------- DRAW ---------- */
   function field(dt) {
     const fv = S.feverOn ? 1 : 0;
     let gr = g.createLinearGradient(0, 0, 0, H);
     gr.addColorStop(0, 'rgba(8,4,34,.58)'); gr.addColorStop(0.72, 'rgba(10,5,42,.36)'); gr.addColorStop(1, 'rgba(8,4,34,.55)');
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    for (let l = 0; l < 4; l++) {                                    // mỗi làn ửng nhẹ màu của nó
+    for (let l = 0; l < 4; l++) {                                    // each lane gets a faint tint of its own color
       const c = LC[l], lg = g.createLinearGradient(0, 0, 0, H);
       lg.addColorStop(0, rgb(hex(c.glow), 0)); lg.addColorStop(0.7, rgb(hex(c.glow), 0.07 + laneFlash[l] * 0.12 + fv * 0.05)); lg.addColorStop(1, rgb(hex(c.glow), 0.02));
       g.fillStyle = lg; g.fillRect(l * lw, 0, lw, H);
     }
-    // vệt sáng chạy xuống (cảm giác tốc độ)
+    // light streaks running down (sense of speed)
     g.globalCompositeOperation = 'lighter';
     for (const s of streaks) {
       s.y += s.v * dt * (0.6 + fv * 0.6); if (s.y > 1.1) { s.y = -0.1; s.l = (Math.random() * 4) | 0; s.x = Math.random(); }
@@ -298,7 +298,7 @@
       lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, rgb(hex(LC[s.l].glow), s.a * (1 + fv)));
       g.fillStyle = lg; g.fillRect(x, y - s.len, 1.4, s.len);
     }
-    // vạch chia làn
+    // lane dividers
     for (let i = 0; i <= 4; i++) {
       const x = i * lw, a = 0.16 + beatGlow * 0.22 + fv * 0.15;
       const lg = g.createLinearGradient(0, 0, 0, H);
@@ -306,7 +306,7 @@
       g.fillStyle = lg; g.fillRect(x - 0.75, 0, 1.5, H);
       if (i > 0 && i < 4) { const w2 = g.createLinearGradient(x - 8, 0, x + 8, 0); w2.addColorStop(0, 'rgba(160,140,255,0)'); w2.addColorStop(0.5, `rgba(180,160,255,${0.07 + beatGlow * 0.12})`); w2.addColorStop(1, 'rgba(160,140,255,0)'); g.fillStyle = w2; g.fillRect(x - 8, hy - H * 0.5, 16, H * 0.5 + 40); }
     }
-    // vạch chạm: dải sáng nhiều màu
+    // hit line: multicolor light band
     const bh = 54, bar = g.createLinearGradient(0, hy - bh, 0, hy + bh);
     bar.addColorStop(0, 'rgba(255,255,255,0)'); bar.addColorStop(0.5, `rgba(255,255,255,${0.1 + beatGlow * 0.1})`); bar.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = bar; g.fillRect(0, hy - bh, W, bh * 2);
@@ -318,11 +318,12 @@
     g.globalCompositeOperation = 'source-over';
   }
 
-  function pads() {
+  function pads(only) {
     g.globalCompositeOperation = 'lighter';
     for (let l = 0; l < 4; l++) {
+      if (only != null && l !== only) continue;
       const c = LC[l], x = Gm.laneX(l), R = lw * 0.335 * (1 + padP[l] * 0.14 + beatGlow * 0.03), p = padP[l];
-      // pillar ánh sáng khi chạm
+      // light pillar on hit
       if (pillar[l] > 0.01) {
         const pg = g.createLinearGradient(0, hy, 0, hy - H * 0.5);
         pg.addColorStop(0, rgb(hex(c.glow), 0.5 * pillar[l])); pg.addColorStop(1, rgb(hex(c.glow), 0));
@@ -334,7 +335,7 @@
       g.strokeStyle = rgb(hex(lighten(hex(c.glow), 0.35).map(Math.round).reduce((s, n) => s + n.toString(16).padStart(2, '0'), '#')), 0.55 + p * 0.45);
       g.lineWidth = 2.4 + p * 1.5; g.beginPath(); g.arc(x, hy, R, 0, TAU); g.stroke();
       g.strokeStyle = rgb(hex(c.glow), 0.25 + p * 0.3); g.lineWidth = 1; g.beginPath(); g.arc(x, hy, R * 0.72, 0, TAU); g.stroke();
-      // kim cương nhỏ ở tâm
+      // small diamond at the center
       const d = R * 0.2 * (1 + p * 0.4); g.fillStyle = `rgba(255,255,255,${0.35 + p * 0.5})`;
       g.beginPath(); g.moveTo(x, hy - d * 1.3); g.lineTo(x + d, hy); g.lineTo(x, hy + d * 1.3); g.lineTo(x - d, hy); g.closePath(); g.fill();
     }
@@ -344,26 +345,26 @@
   function glassTile(x, y, w, h, c, o) {
     const r = Math.min(w * 0.17, h * 0.42), al = o.alpha == null ? 1 : o.alpha;
     g.save(); g.globalAlpha = al;
-    // quầng sáng ngoài
+    // outer halo
     g.globalCompositeOperation = 'lighter';
     for (const [lwid, a] of [[14, 0.06], [8, 0.1], [3.5, 0.2]]) { g.strokeStyle = rgb(hex(c.glow), a * (o.glowMul || 1)); g.lineWidth = lwid; rr(g, x, y, w, h, r); g.stroke(); }
     g.globalCompositeOperation = 'source-over';
-    // thân
+    // body
     let gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, c.a); gr.addColorStop(1, c.b);
     g.fillStyle = gr; rr(g, x, y, w, h, r); g.fill();
-    // lõi tối trong suốt
+    // translucent dark core
     g.save(); rr(g, x, y, w, h, r); g.clip();
     gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, rgb(hex(c.b), 0.0)); gr.addColorStop(0.55, rgb(hex(c.b), 0.55)); gr.addColorStop(1, rgb(hex(c.b), 0.15));
     g.fillStyle = gr; rr(g, x + w * 0.07, y + h * 0.1, w * 0.86, h * 0.84, r * 0.75); g.fill();
-    // vệt sáng chéo
+    // diagonal light streak
     const dg = g.createLinearGradient(x, y, x + w, y + h * 0.9);
     dg.addColorStop(0, 'rgba(255,255,255,.0)'); dg.addColorStop(0.18, 'rgba(255,255,255,.34)'); dg.addColorStop(0.3, 'rgba(255,255,255,0)');
     g.fillStyle = dg; g.fillRect(x, y, w, h);
-    // gloss nửa trên
+    // gloss on the upper half
     const gl = g.createLinearGradient(0, y, 0, y + h * 0.5); gl.addColorStop(0, 'rgba(255,255,255,.7)'); gl.addColorStop(1, 'rgba(255,255,255,.04)');
     g.fillStyle = gl; rr(g, x + w * 0.05, y + h * 0.05, w * 0.9, Math.min(h * 0.4, tapH * 0.42), r * 0.8); g.fill();
     g.restore();
-    // viền
+    // border
     const eg = g.createLinearGradient(0, y, 0, y + h); eg.addColorStop(0, 'rgba(255,255,255,.95)'); eg.addColorStop(1, rgb(hex(c.a), 0.6));
     g.strokeStyle = eg; g.lineWidth = 1.8; rr(g, x, y, w, h, r); g.stroke();
     g.restore();
@@ -371,7 +372,7 @@
 
   function drawTiles() {
     const tw = lw * 0.9;
-    // vẽ từ xa tới gần
+    // draw from far to near
     for (let i = tiles.length - 1; i >= lo; i--) {
       const n = tiles[i]; const dtn = n.t - T; if (dtn > LEAD + 0.3) continue;
       if (n.state === 'hit' || n.state === 'done') continue;
@@ -384,7 +385,7 @@
         if (y > H + 20) continue;
         glassTile(x, y, tw, tapH, col, { alpha: dead ? 0.5 : 1 });
         if (!dead) emblem(x + tw / 2, yc, tapH * 0.2, n);
-        if (n.kind === 'double' && !n.second) {                       // cầu nối 2 tile của nốt đôi
+        if (n.kind === 'double' && !n.second) {                       // bridge joining the 2 tiles of a double note
           const mate = tiles.find((o) => o.pair === n.pair && o !== n);
           if (mate) { const x2 = mate.l * lw + lw / 2, x1 = n.l * lw + lw / 2, a = Math.min(x1, x2), b = Math.max(x1, x2);
             g.globalCompositeOperation = 'lighter'; const bg = g.createLinearGradient(a, 0, b, 0); bg.addColorStop(0, rgb(hex(LC[Math.min(n.l, mate.l)].glow), 0.9)); bg.addColorStop(1, rgb(hex(LC[Math.max(n.l, mate.l)].glow), 0.9));
@@ -420,25 +421,25 @@
     let gr = g.createLinearGradient(0, yTop, 0, yBot); gr.addColorStop(0, col.a); gr.addColorStop(0.5, col.b); gr.addColorStop(1, col.a);
     g.fillStyle = gr; rr(g, x, yTop, tw, h, r); g.fill();
     g.save(); rr(g, x, yTop, tw, h, r); g.clip();
-    // kênh năng lượng bên trong
+    // energy channel inside
     const cw = tw * 0.46, cx = x + (tw - cw) / 2;
     gr = g.createLinearGradient(cx, 0, cx + cw, 0); gr.addColorStop(0, rgb(hex(col.b), 0.0)); gr.addColorStop(0.5, rgba(holding ? '#ffffff' : col.a, holding ? 0.8 : 0.4)); gr.addColorStop(1, rgb(hex(col.b), 0.0));
     g.fillStyle = gr; g.fillRect(cx, yTop, cw, h);
-    // chevron chảy về phía pad
+    // chevrons flowing toward the pad
     g.strokeStyle = rgba('#ffffff', holding ? 0.9 : 0.5); g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
     const gap = 54, off = ((t * (holding ? 240 : 130)) % gap);
     for (let y = yTop - gap + off; y < yBot; y += gap) { if (y < yTop - 8) continue; g.beginPath(); g.moveTo(x + tw / 2 - tw * 0.16, y); g.lineTo(x + tw / 2, y + tw * 0.14); g.lineTo(x + tw / 2 + tw * 0.16, y); g.stroke(); }
-    // viền sáng trái
+    // light edge on the left
     const sg = g.createLinearGradient(x, 0, x + tw, 0); sg.addColorStop(0, 'rgba(255,255,255,.5)'); sg.addColorStop(0.18, 'rgba(255,255,255,0)'); sg.addColorStop(0.9, 'rgba(255,255,255,0)'); sg.addColorStop(1, 'rgba(255,255,255,.18)');
     g.fillStyle = sg; g.fillRect(x, yTop, tw, h);
     if (holding) { g.fillStyle = `rgba(255,255,255,${0.14 + 0.1 * Math.sin(t * 18)})`; g.fillRect(x, yTop, tw, h); }
     g.restore();
-    // nắp đầu (đáy) – quả cầu sáng
+    // head cap (bottom) – glowing orb
     if (!holding && !dead) { g.globalCompositeOperation = 'lighter'; g.drawImage(glow(col.glow, 64), x + tw / 2 - tw * 0.5, yBot - tw * 0.5 - tapH * 0.35, tw, tw); g.globalCompositeOperation = 'source-over'; }
-    // gloss + viền
+    // gloss + border
     const eg = g.createLinearGradient(0, yTop, 0, yBot); eg.addColorStop(0, 'rgba(255,255,255,.95)'); eg.addColorStop(1, rgb(hex(col.a), 0.7));
     g.strokeStyle = eg; g.lineWidth = 1.8; rr(g, x, yTop, tw, h, r); g.stroke();
-    // đỉnh: dấu kết thúc
+    // top: end marker
     g.fillStyle = 'rgba(255,255,255,.9)'; rr(g, x + tw * 0.28, yTop + 6, tw * 0.44, 4, 2); g.fill();
     g.restore();
     if (holding) { g.globalCompositeOperation = 'lighter'; const gl2 = glow(col.glow, 96), s = tw * 2; g.globalAlpha = 0.9; g.drawImage(gl2, x + tw / 2 - s / 2, hy - s / 2, s, s); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -455,7 +456,43 @@
     if (flash > 0.01) { g.fillStyle = `rgba(255,255,255,${flash * 0.16})`; g.fillRect(0, 0, W, H); }
   };
 
-  /* thông tin cho UI */
+  /* ---------- sprite export: renders the real tile / hold / pad art to a transparent canvas ----------
+   * Used by tools/export_sprites.js. Draws at design size (88 x 74 tile) x `scale`, plus a margin for the halo.
+   * kind: 'tile' {lane|gold|dead}  ·  'hold' {lane|gold|dead, h, active}  ·  'pad' {lane, pressed} */
+  Gm.exportSprite = function (kind, o) {
+    o = o || {};
+    const sc = o.scale || 4, M = o.margin == null ? 26 : o.margin, tw = 88;
+    const keep = { g, tapH, hy, sp, T, t, lw, H, W, ph: padP.slice(), bg: beatGlow, pl: pillar.slice() };
+    const make = (w, h) => {
+      const c = document.createElement('canvas'); c.width = Math.ceil((w + M * 2) * sc); c.height = Math.ceil((h + M * 2) * sc);
+      const x = c.getContext('2d'); x.scale(sc, sc); x.translate(M, M); return [c, x];
+    };
+    const col = o.gold ? GOLD : o.dead ? { a: '#8f86b4', b: '#4a4278', glow: '#6a5fa0' } : LC[o.lane || 0];
+    let out;
+    try {
+      tapH = 74; t = 0; T = 0; sp = 100; beatGlow = 0;
+      if (kind === 'tile') {
+        const [c, x] = make(tw, tapH); g = x; out = c;
+        glassTile(0, 0, tw, tapH, col, { alpha: o.dead ? 0.5 : 1 });
+        if (!o.dead) emblem(tw / 2, tapH / 2, tapH * 0.2, { gold: !!o.gold });
+      } else if (kind === 'hold') {
+        const h = o.h || 300, nd = (h - tapH) / sp;
+        const [c, x] = make(tw, h); g = x; out = c; hy = nd * sp + tapH / 2;
+        drawHold({ t: 0, d: nd, state: o.active ? 'holding' : 'wait' }, 0, tw, col, !!o.dead);
+      } else if (kind === 'pad') {
+        lw = 97; hy = lw / 2; H = lw; W = lw * 4;
+        padP.fill(0); pillar.fill(0); if (o.pressed) padP[o.lane || 0] = 1;
+        const [c, x] = make(lw, lw); g = x; out = c;
+        x.translate(-(o.lane || 0) * lw, 0); pads(o.lane || 0);
+      }
+    } finally {
+      g = keep.g; tapH = keep.tapH; hy = keep.hy; sp = keep.sp; T = keep.T; t = keep.t; lw = keep.lw; H = keep.H; W = keep.W;
+      for (let i = 0; i < 4; i++) { padP[i] = keep.ph[i]; pillar[i] = keep.pl[i]; } beatGlow = keep.bg;
+    }
+    return out;
+  };
+
+  /* info for the UI */
   Gm.getChartLevel = () => levelKey;
   Gm.T = () => T;
 })();

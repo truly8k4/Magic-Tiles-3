@@ -1,4 +1,4 @@
-# Mây Tiles – Magic Tiles–style rhythm game demo
+# Cloud Tiles – Magic Tiles–style rhythm game demo
 
 Open `index.html` in Chrome / Edge / Safari (no server needed – the song is embedded). Best viewed on a phone or in a mobile-sized window; the game locks itself to a 9:19.5 frame.
 
@@ -7,9 +7,9 @@ Open `index.html` in Chrome / Edge / Safari (no server needed – the song is em
 
 ## What's in the demo
 - Splash → Home (hero card, level switch Easy / Normal / Hard, song list with HOT / NEW / VIP tags, dock) → Gameplay → Pause → Result (3 stars, rank, count-up score, new best, rewards, up next).
-- Only **"Ta Làm Mây Trời"** is playable; the other songs are UI mock-ups (they show a toast).
+- Only **"We Are Clouds in the Sky"** is playable; the other songs are UI mock-ups (they show a toast).
 - Note types: tap, **hold**, **double**, **golden** notes; Aurora fever (×2 score), combo lanterns, 3 stars + crown progress bar.
-- Home music: the song's hook, slowed to 0.86× with a light, short reverb (no feedback delay).
+- Home music: the song's hook, slowed to 0.86× tempo with the ORIGINAL pitch (time-stretched offline with Rubber Band, `assets/music/lobby.mp3`) plus a light, short reverb (no feedback delay).
 - Melody-based chart generated from the song (`tools/make_chart.py`): vocal separation → pitch tracking → beat-grid snapping → lane mapping, in 3 difficulty levels.
 
 ## Art direction – "Lantern dusk"
@@ -24,4 +24,6 @@ assets/chart.js     generated chart (beats, sections, 3 levels)
 assets/music/       song.mp3 (+ song.js, base64 copy so it works from file://)
 tools/make_chart.py chart generator
 screens/            screenshots of each screen
+sprites/            exported 2D sprite / texture pack (see sprites/README.txt)
+tools/export_sprites.js, tools/pack_atlas.py   sprite exporter + atlas packer
 ```

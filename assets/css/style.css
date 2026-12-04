@@ -1,11 +1,11 @@
 /* =============================================================================
- * Mây Tiles – style.css
- * Đơn vị: 1rem = 1% chiều rộng khung game (JS gán font-size gốc) → UI co giãn đúng mọi màn hình.
- * Hướng thị giác: "Hoàng hôn đèn trời" – chàm đêm, tím, hồng neon, vàng đèn lồng; kính mờ + phát sáng.
+ * Cloud Tiles – style.css
+ * Units: 1rem = 1% of the game frame width (JS sets the root font-size) → the UI scales correctly on every screen.
+ * Visual direction: "Sky-lantern sunset" – night indigo, violet, neon pink, lantern gold; frosted glass + glow.
  * ========================================================================== */
 :root {
   --night: #0b0a2e; --ink: #140c46; --violet: #7a5cff; --pink: #ff62e8; --aqua: #35e6ff; --gold: #ffd35a; --peach: #ff9a7a;
-  --acc: #ff62e8;           /* màu nhấn theo bài, JS đổi khi chọn bài */
+  --acc: #ff62e8;           /* per-song accent color, changed by JS when a song is selected */
   --acc2: #7a5cff;
   --glass: rgba(26, 16, 78, .46); --glass2: rgba(255, 255, 255, .08); --stroke: rgba(255, 255, 255, .17);
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -20,7 +20,7 @@ svg { display: block; }
 svg.ic:not([fill]) { fill: currentColor; }
 :focus-visible { outline: .5rem solid var(--aqua); outline-offset: .3rem; }
 
-/* ---------------- khung ---------------- */
+/* ---------------- frame ---------------- */
 #stage { position: fixed; inset: 0; display: grid; place-items: center;
   background: radial-gradient(60% 50% at 50% 30%, #2a1670 0%, transparent 70%), radial-gradient(50% 40% at 80% 90%, #5a1f78 0%, transparent 70%), #060419; }
 #app { position: relative; overflow: hidden; background: var(--night); isolation: isolate; container-type: size; }
@@ -30,7 +30,7 @@ svg.ic:not([fill]) { fill: currentColor; }
 .screen { position: absolute; inset: 0; display: none; z-index: 5; }
 .screen.on { display: block; }
 
-/* ---------------- nút ---------------- */
+/* ---------------- buttons ---------------- */
 .btn { --b1: #5fe9ff; --b2: #1d8bff; --b3: #1459c9; --gl: rgba(53, 230, 255, .55);
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 1.6rem; overflow: hidden; white-space: nowrap;
   height: 11rem; padding: 0 5.5rem; border-radius: 99rem; font-weight: 800; font-size: 4rem; letter-spacing: .02em; color: #fff; text-shadow: 0 .4rem 0 rgba(0, 0, 0, .22);
@@ -123,7 +123,7 @@ svg.ic:not([fill]) { fill: currentColor; }
 .eqb i { width: .7rem; background: linear-gradient(0deg, var(--aqua), #fff); border-radius: .4rem; animation: eqb 0.9s ease-in-out infinite; }
 .eqb i:nth-child(2) { animation-delay: -.3s; } .eqb i:nth-child(3) { animation-delay: -.6s; } .eqb i:nth-child(4) { animation-delay: -.15s; }
 .row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.2rem; }
-.row .ttl { font-size: 4rem; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .ttl { font-size: 3.25rem; letter-spacing: -.005em; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .art2 { font-size: 3rem; color: rgba(255, 255, 255, .68); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -.4rem; }
 .row .line { display: flex; align-items: center; gap: 1.8rem; }
 .row .rate svg { width: 4.2rem; height: 4.2rem; stroke-width: 1.5; }

@@ -1,17 +1,17 @@
 /* =============================================================================
- * Mây Tiles – scene.js
- * Nền động vẽ hoàn toàn bằng code: bầu trời hoàng hôn, trăng, cực quang, mây,
- * 3 lớp núi, mặt hồ phản chiếu, đèn trời, bụi sáng. Mỗi bài hát có bảng màu riêng
- * (đổi bài là cả nền chuyển màu mượt).
+ * Cloud Tiles – scene.js
+ * Animated background drawn entirely in code: sunset sky, moon, aurora, clouds,
+ * 3 mountain layers, reflective lake, sky lanterns, light dust. Each song has its own palette
+ * (switching songs blends the whole background smoothly).
  *
- * Lớp tĩnh (núi, mây, trăng) được "nướng" sẵn vào canvas phụ; mỗi frame chỉ ghép lại
- * + vẽ phần chuyển động (cực quang, sao, đèn trời, hạt sáng) nên chạy mượt trên máy yếu.
+ * Static layers (mountains, clouds, moon) are pre-"baked" into offscreen canvases; each frame only composites them
+ * and draws the moving parts (aurora, stars, lanterns, light particles), so it runs smoothly on weak devices.
  * ========================================================================== */
 (function () {
   const { TAU, clamp, lerp, hex, rgb, mix, lighten, darken, canvas, glow, sparkle, rng, noise1D, fbm } = MT;
   const Scene = (MT.Scene = {});
 
-  /* ----- bảng màu theo bài ----------------------------------------------------------------- */
+  /* ----- per-song palettes ----------------------------------------------------------------- */
   const PALS = {
     may:  { top: '#0a0830', mid: '#34178f', low: '#a63bb5', hor: '#ff9aa6', moon: '#fff0d6', a: ['#35e6ff', '#9a72ff', '#ff62d8'], lant: ['#ffc65a', '#ff8fb0'] },
     co:   { top: '#04243a', mid: '#0b6283', low: '#2fb7b0', hor: '#ffe2a6', moon: '#fffbe0', a: ['#5dffc0', '#35d8ff', '#b6ff7a'], lant: ['#fff0a0', '#8ff0d0'] },
@@ -22,7 +22,7 @@
   };
   Scene.PALS = PALS;
 
-  const HY = 0.765; // vị trí đường chân trời / mặt hồ (tỉ lệ chiều cao)
+  const HY = 0.765; // horizon / lake position (fraction of height)
   const MODES = {
     home:   { dim: 0.0,  aur: 1.0,  lant: 1.0,  moon: 1.0 },
     game:   { dim: 0.30, aur: 0.8,  lant: 0.55, moon: 0.85 },
@@ -46,7 +46,7 @@
   };
   const clonePal = (p) => JSON.parse(JSON.stringify(p));
 
-  /* ----- NƯỚNG các lớp tĩnh ---------------------------------------------------------------- */
+  /* ----- BAKE the static layers ------------------------------------------------------------ */
   function bakeCloud(w, h, seed, pal, warm) {
     const r = rng(seed), c = canvas(w, h), x = c.getContext('2d');
     const n = 22;
@@ -58,11 +58,11 @@
       rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.62, 'rgba(255,255,255,.92)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = rg; x.beginPath(); x.arc(cx, cy, rad, 0, TAU); x.fill();
     }
-    x.globalCompositeOperation = 'source-in';                       // đáy phẳng, mờ dần
+    x.globalCompositeOperation = 'source-in';                       // flat bottom, fading out
     const cut = x.createLinearGradient(0, h * 0.72, 0, h * 0.9);
     cut.addColorStop(0, 'rgba(0,0,0,1)'); cut.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = cut; x.fillRect(0, 0, w, h);
-    x.globalCompositeOperation = 'source-atop';                     // khối: sáng đỉnh (ánh trăng) – tím ở đáy
+    x.globalCompositeOperation = 'source-atop';                     // volume: bright top (moonlight) – purple at the base
     const g2 = x.createLinearGradient(0, h * 0.1, 0, h * 0.85);
     g2.addColorStop(0, rgb(lighten(mix(pal.moon, pal.hor, 0.3), 0.3)));
     g2.addColorStop(0.5, rgb(mix(lighten(pal.low, 0.5), pal.hor, 0.35)));
@@ -87,7 +87,7 @@
     x.save(); x.beginPath(); x.arc(cx, cx, R, 0, TAU); x.clip();
     const r = rng(7);
     const maria = mix(pal.low, pal.hor, 0.4);
-    for (let i = 0; i < 12; i++) {                          // "biển" tối + hố nhẹ
+    for (let i = 0; i < 12; i++) {                          // dark "seas" + faint craters
       const a = r() * TAU, dd = r() * R * 0.7, rr = R * (0.06 + r() * 0.13);
       const px = cx + Math.cos(a) * dd, py = cx + Math.sin(a) * dd;
       const cg = x.createRadialGradient(px, py, 0, px, py, rr);
@@ -116,7 +116,7 @@
     x.fillStyle = lg; x.beginPath(); x.moveTo(0, h);
     ys.forEach((y, i) => x.lineTo(i * step, y));
     x.lineTo(w + step, h); x.closePath(); x.fill();
-    // mặt cắt (low-poly nhẹ): đổ bóng sườn phải, sáng sườn trái mỗi đỉnh
+    // facets (light low-poly): shade the right slope, brighten the left slope of each peak
     x.save(); x.clip();
     for (let i = 4; o.facet > 0 && i < ys.length - 4; i++) {
       if (ys[i] < ys[i - 1] && ys[i] <= ys[i + 1] && ys[i] < ys[i - 3] - 3 && ys[i] < ys[i + 3] - 3) {
@@ -128,14 +128,14 @@
       }
     }
     x.restore();
-    // viền sáng đường sống núi
+    // bright rim along the mountain ridge
     x.strokeStyle = rgb(lighten(o.c0, 0.5), o.rim); x.lineWidth = Math.max(1, w / 520);
     x.beginPath(); ys.forEach((y, i) => x[i ? 'lineTo' : 'moveTo'](i * step, y)); x.stroke();
-    // sương dưới chân núi
+    // mist at the foot of the mountains
     const fg = x.createLinearGradient(0, h * 0.8, 0, h);
     fg.addColorStop(0, rgb(pal.hor, 0)); fg.addColorStop(1, rgb(mix(pal.hor, pal.low, 0.3), o.fog * 0.75));
     x.fillStyle = fg; x.fillRect(0, h * 0.8, w, h * 0.2);
-    // đèn làng
+    // village lights
     if (o.lights) {
       x.globalCompositeOperation = 'lighter';
       const r = rng(seed + 5), gl = glow('#ffcf7a', 24);
@@ -183,14 +183,14 @@
   function initParticles() {
     const r = rng(99);
     stars = Array.from({ length: 170 }, () => ({ x: r(), y: Math.pow(r(), 1.25) * 0.62, r: 0.4 + r() * 1.1, ph: r() * TAU, sp: 0.6 + r() * 2.2, big: r() < 0.07 }));
-    lanterns = Array.from({ length: 12 }, (_, i) => ({ x: r(), y: r(), d: 0.3 + r() * 0.7, ph: r() * TAU, k: i % 2, v: 0.5 + r() * 0.8 }));
+    lanterns = Array.from({ length: 14 }, (_, i) => ({ x: r(), y: r(), d: 0.3 + r() * 0.7, ph: r() * TAU, k: i % 2, v: 0.5 + r() * 0.8 }));
     dust = Array.from({ length: 38 }, () => ({ x: r(), y: r(), s: 4 + r() * 38, a: 0.05 + r() * 0.2, vy: 0.004 + r() * 0.012, ph: r() * TAU, c: r() < 0.5 ? '#ffd8f4' : '#c8e4ff' }));
   }
 
   function bakeLanternSprite(c0, c1) {
     const w = 64, h = 84, c = canvas(w, h), x = c.getContext('2d');
     x.globalCompositeOperation = 'lighter';
-    x.drawImage(glow(MT.toHex(c0), 64), -8, -2, 80, 80);
+    x.drawImage(glow(MT.toHex(c0), 64), 0, 10, 64, 64);      // halo fits inside the sprite so its edge is never cut
     x.globalCompositeOperation = 'source-over';
     const body = x.createLinearGradient(0, 14, 0, 70);
     body.addColorStop(0, rgb(lighten(c1, 0.55))); body.addColorStop(0.45, rgb(lighten(c0, 0.25))); body.addColorStop(1, rgb(mix(c0, c1, 0.7)));
@@ -227,6 +227,17 @@
     lanternSprites = [bakeLanternSprite(p.lant[0], p.lant[1]), bakeLanternSprite(p.lant[1], p.lant[0])];
   }
 
+  /* Bake one palette's static layers (mountains, clouds, moon, lanterns) on their own, for sprite export.
+   * Does not touch the live scene. w/h = frame size in design px, d = pixel ratio. */
+  Scene.exportLayers = function (key, w, h, d) {
+    const p = clonePal(toPal(PALS[key])), o = { W, H, dpr };
+    W = w; H = h; dpr = d;
+    try {
+      const B = bakeAll(p);
+      return { mtn: B.mtn, clouds: B.clouds, moon: B.moon, lanterns: [bakeLanternSprite(p.lant[0], p.lant[1]), bakeLanternSprite(p.lant[1], p.lant[0])], horizon: HY };
+    } finally { W = o.W; H = o.H; dpr = o.dpr; }
+  };
+
   Scene.setPalette = function (key) {
     if (!PALS[key] || key === palKey) return;
     palKey = key; tgt = toPal(PALS[key]); rebake(false);
@@ -239,7 +250,7 @@
   Scene.horizon = () => H * HY;
   Scene.getLantern = (k) => lanternSprites[k % 2];
 
-  /* ----- vẽ từng frame -------------------------------------------------------------------- */
+  /* ----- per-frame drawing ---------------------------------------------------------------- */
   function drawAurora(inten) {
     const aw = ac.width, ah = ac.height;
     ag.globalCompositeOperation = 'source-over'; ag.clearRect(0, 0, aw, ah); ag.globalCompositeOperation = 'lighter';
@@ -280,12 +291,12 @@
     const tier = MT.Q.tier, P = cur;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 
-    // 1. bầu trời
+    // 1. sky
     const sg = g.createLinearGradient(0, 0, 0, H * HY);
     sg.addColorStop(0, rgb(P.top)); sg.addColorStop(0.36, rgb(P.mid)); sg.addColorStop(0.62, rgb(P.low)); sg.addColorStop(1, rgb(P.hor));
     g.fillStyle = sg; g.fillRect(0, 0, W, H);
 
-    // 2. sao
+    // 2. stars
     const sa = 0.95 - M.dim * 0.15;
     for (const s of stars) {
       const tw = 0.45 + 0.55 * Math.sin(t * s.sp + s.ph), fade = clamp(1 - s.y / 0.6, 0, 1) * sa;
@@ -295,7 +306,7 @@
     }
     g.globalAlpha = 1;
 
-    // 3. trăng + tia sáng
+    // 3. moon + light rays
     const mx = W * (0.7 + 0.01 * Math.sin(t * 0.1)), my = H * 0.205, ms = (1 + pulseV * 0.035 + feverT * 0.05) * M.moon;
     g.globalCompositeOperation = 'lighter';
     if (tier > 0) {
@@ -312,14 +323,14 @@
     const MS = (bake.moon.width / dpr) * ms;
     g.drawImage(bake.moon, mx - MS / 2, my - MS / 2, MS, MS);
 
-    // 4. cực quang
+    // 4. aurora
     if (tier > 0 || true) drawAurora(1 + pulseV * 0.25 + feverT * 0.5);
 
-    // 5. mây xa
+    // 5. distant clouds
     g.globalCompositeOperation = 'source-over';
     drawCloudLayer([0.1, 0.2, 0.15, 0.3, 0.06, 0.25], 0, 4, 0.55, 0.55, 0);
 
-    // 6. núi (3 lớp) + mây trước núi
+    // 6. mountains (3 layers) + clouds in front of the mountains
     const layers = [bake, prevBake];
     const mw = W * 1.3, mh = H * HY;
     for (let i = 0; i < 3; i++) {
@@ -331,12 +342,12 @@
     }
     if (bakeFade >= 1) prevBake = null;
 
-    // 7. mặt hồ
+    // 7. lake surface
     const hy = H * HY;
     const lg = g.createLinearGradient(0, hy, 0, H);
     lg.addColorStop(0, rgb(mix(P.hor, P.low, 0.45))); lg.addColorStop(0.18, rgb(mix(P.low, P.mid, 0.6))); lg.addColorStop(1, rgb(darken(P.top, 0.2)));
     g.fillStyle = lg; g.fillRect(0, hy, W, H - hy);
-    // bóng núi phản chiếu (lật dọc, mờ)
+    // mountain reflection (flipped vertically, faded)
     g.save(); g.beginPath(); g.rect(0, hy, W, H - hy); g.clip();
     g.translate(0, hy * 2); g.scale(1, -1); g.globalAlpha = 0.5;
     for (let i = 1; i < 3; i++) g.drawImage(bake.mtn[i], -W * 0.15 + Math.sin(t * 0.05 + i * 1.3) * W * 0.012 * (i + 1), 0, mw, mh);
@@ -344,7 +355,7 @@
     const wl = g.createLinearGradient(0, hy, 0, H);
     wl.addColorStop(0, rgb(mix(P.hor, P.low, 0.4), 0.0)); wl.addColorStop(0.12, rgb(mix(P.low, P.mid, 0.5), 0.35)); wl.addColorStop(1, rgb(darken(P.top, 0.2), 0.7));
     g.fillStyle = wl; g.fillRect(0, hy, W, H - hy);
-    // cột sáng trăng trên mặt nước
+    // moonlight column on the water
     g.globalCompositeOperation = 'lighter';
     const hg = g.createLinearGradient(0, hy - H * 0.02, 0, hy + H * 0.09);
     hg.addColorStop(0, rgb(P.hor, 0)); hg.addColorStop(0.28, rgb(lighten(P.hor, 0.25), 0.4 + pulseV * 0.2)); hg.addColorStop(1, rgb(P.hor, 0));
@@ -358,8 +369,8 @@
     g.fillStyle = rgb(lighten(P.a[0], 0.2), 0.07);
     for (let i = 0; i < 12; i++) { const y = hy + 10 + i * i * 2.6 + (H * 0.04), x = (Math.sin(t * 0.6 + i * 2.1) * 0.5 + 0.5) * W; g.fillRect(x - 40, y, 80 + i * 6, 1); }
 
-    // 8. đèn trời + bụi sáng
-    const LN = Math.round(lanterns.length * (tier === 0 ? 0.4 : 1) * clamp(M.lant, 0.4, 1.2));
+    // 8. sky lanterns + light dust
+    const LN = Math.min(lanterns.length, Math.round(lanterns.length * (tier === 0 ? 0.4 : 1) * clamp(M.lant, 0.4, 1.2)));
     g.globalCompositeOperation = 'source-over';
     for (let i = 0; i < LN; i++) {
       const L = lanterns[i], sp = lanternSprites[L.k], sz = (13 + L.d * 28) * (W / 390);
@@ -379,7 +390,7 @@
     }
     g.globalAlpha = 1;
 
-    // sao băng
+    // shooting star
     shootT += dt;
     if (shootT > 11 + Math.random() * 6 && !shoot && modeKey !== 'game') { shoot = { x: W * (0.15 + Math.random() * 0.5), y: H * (0.04 + Math.random() * 0.15), l: 0 }; shootT = 0; }
     if (shoot) {
@@ -390,14 +401,14 @@
       if (p >= 1) shoot = null;
     }
 
-    // nhịp: ánh sáng dâng từ mặt hồ
+    // beat: light rising from the lake
     if (pulseV > 0.01 || feverT > 0.01) {
       const pg = g.createRadialGradient(W / 2, H * 0.92, 0, W / 2, H * 0.92, W * 1.1);
       pg.addColorStop(0, rgb(lighten(P.a[1], 0.3), 0.2 * pulseV + 0.1 * feverT)); pg.addColorStop(1, rgb(P.a[1], 0));
       g.fillStyle = pg; g.fillRect(0, 0, W, H);
     }
 
-    // 9. tối nền khi vào màn chơi + vignette + hạt phim
+    // 9. dim the background in gameplay + vignette + film grain
     g.globalCompositeOperation = 'source-over';
     if (M.dim > 0.005) { g.fillStyle = rgb(darken(P.top, 0.2), M.dim); g.fillRect(0, 0, W, H); }
     g.globalAlpha = 1; g.drawImage(vig, 0, 0, W, H);

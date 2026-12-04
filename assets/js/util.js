@@ -1,6 +1,6 @@
 /* =============================================================================
- * Mây Tiles – util.js
- * Hàm tiện ích dùng chung: toán, màu, nhiễu, sprite phát sáng, cấu hình chất lượng.
+ * Cloud Tiles – util.js
+ * Shared helpers: math, color, noise, glow sprites, quality settings.
  * ========================================================================== */
 (function () {
   const MT = (window.MT = window.MT || {});
@@ -22,7 +22,7 @@
     outBack: (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2),
   };
 
-  /* PRNG có seed – để ảnh bìa & dãy núi luôn giống nhau mỗi lần chạy */
+  /* Seeded PRNG – keeps the cover art & mountain range identical on every run */
   MT.rng = function (seed) {
     let a = seed >>> 0;
     return function () {
@@ -33,7 +33,7 @@
     };
   };
 
-  /* value-noise 1D mượt (cho đường núi, sóng nước) */
+  /* Smooth 1D value noise (for mountain lines, water waves) */
   MT.noise1D = function (seed) {
     const r = MT.rng(seed), p = Array.from({ length: 256 }, r);
     const sm = (t) => t * t * (3 - 2 * t);
@@ -48,7 +48,7 @@
     return v;
   };
 
-  /* màu */
+  /* color */
   MT.hex = (h) => {
     h = h.replace('#', '');
     if (h.length === 3) h = h.split('').map((c) => c + c).join('');
@@ -61,14 +61,14 @@
   MT.lighten = (c, t) => MT.mix(c, [255, 255, 255], t);
   MT.darken = (c, t) => MT.mix(c, [0, 0, 8], t);
 
-  /* tạo canvas phụ */
+  /* create an offscreen canvas */
   MT.canvas = (w, h) => {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
     return c;
   };
 
-  /* sprite phát sáng (radial) – dùng với globalCompositeOperation = 'lighter' */
+  /* radial glow sprite – use with globalCompositeOperation = 'lighter' */
   const glowCache = {};
   MT.glow = function (color, size = 64) {
     const key = color + size;
@@ -84,7 +84,7 @@
     return (glowCache[key] = c);
   };
 
-  /* sprite lấp lánh 4 cánh */
+  /* 4-point sparkle sprite */
   const sparkCache = {};
   MT.sparkle = function (color = '#ffffff', size = 64) {
     const key = color + size;
@@ -105,7 +105,7 @@
     return (sparkCache[key] = c);
   };
 
-  /* đường bo góc (roundRect có sẵn trong trình duyệt mới, có fallback) */
+  /* rounded-corner path (native roundRect exists in newer browsers; this is the fallback) */
   MT.rr = function (g, x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
     g.beginPath();
@@ -113,7 +113,7 @@
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   };
 
-  /* 5 cánh sao bo tròn */
+  /* 5-point rounded star */
   MT.starPath = function (g, cx, cy, R, r = R * 0.5, rot = -Math.PI / 2) {
     g.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -123,7 +123,7 @@
     g.closePath();
   };
 
-  /* chất lượng tự động: tier 2 = cao, 1 = vừa, 0 = thấp */
+  /* auto quality: tier 2 = high, 1 = medium, 0 = low */
   MT.Q = { tier: 2, dpr: Math.min(window.devicePixelRatio || 1, 2), frames: 0, acc: 0, locked: false };
   MT.Q.tick = function (dt, onChange) {
     if (this.locked) return;

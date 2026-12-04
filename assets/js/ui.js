@@ -1,16 +1,16 @@
 /* =============================================================================
- * Mây Tiles – ui.js
- * Màn hình Home (hero + danh sách bài), Kết quả (sao, rank, đếm điểm), Tạm dừng,
- * chuyển cảnh "mống mắt" (iris) và toast. Toàn bộ chữ là DOM nên luôn sắc nét.
+ * Cloud Tiles – ui.js
+ * Home screen (hero + song list), Result (stars, rank, score count-up), Pause,
+ * "iris" transitions and toast. All text is DOM, so it always stays sharp.
  * ========================================================================== */
 (function () {
   const { $, $$, clamp, ease, hex, rgb } = MT;
   const A = MT.Audio, Scene = MT.Scene, FX = MT.FX, Game = MT.Game, Art = MT.Art;
   const UI = (MT.UI = {});
 
-  /* ----- dữ liệu bài hát (chỉ bài đầu có nhạc thật – các bài còn lại là mock giao diện) ----- */
+  /* ----- song data (only the first song has real music – the rest are UI mocks) ----- */
   const SONGS = [
-    { id: 'may',  key: 'may',  title: 'Ta Làm Mây Trời',      artist: 'Original · demo', diff: 'normal',  dl: 'Normal',  tag: 'hot', g: 'pop',  play: true,  acc: ['#ff62e8', '#7a5cff'] },
+    { id: 'may',  key: 'may',  title: 'We Are Clouds in the Sky', artist: 'Original · demo', diff: 'normal',  dl: 'Normal',  tag: 'hot', g: 'pop',  play: true,  acc: ['#ff62e8', '#7a5cff'] },
     { id: 'co',   key: 'co',   title: 'Heron Drifting Home', artist: 'Countryside Lofi',    diff: 'easy',    dl: 'Easy',     tag: 'new', g: 'folk', play: false, acc: ['#3ff0c0', '#2aa8ff'] },
     { id: 'do',   key: 'do',   title: 'Old Ferry Landing',   artist: 'Riverside Band',      diff: 'hard',    dl: 'Hard',    tag: '',    g: 'folk', play: false, acc: ['#ff9a5c', '#ff4f9a'] },
     { id: 'dieu', key: 'dieu', title: 'Childhood Kite',      artist: 'Wind & Sun',          diff: 'easy',    dl: 'Easy',     tag: '',    g: 'pop',  play: false, acc: ['#ffd23f', '#ff6ab8'] },
@@ -20,7 +20,7 @@
   const LEVEL_VN = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
   UI.songs = SONGS;
 
-  /* ----- lưu điểm ----- */
+  /* ----- save scores ----- */
   let save = { best: {}, stars: {}, crown: {} };
   try { Object.assign(save, JSON.parse(localStorage.getItem('mt_save') || '{}')); } catch (e) {}
   const persist = () => { try { localStorage.setItem('mt_save', JSON.stringify(save)); } catch (e) {} };
@@ -37,7 +37,7 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(UI._tt); UI._tt = setTimeout(() => t.classList.remove('on'), 2400);
   };
 
-  /* ----- chuyển cảnh mống mắt ----- */
+  /* ----- iris transition ----- */
   UI.go = function (name, o = {}) {
     const from = $('#' + cur), to = $('#' + name); if (!to || cur === name) return;
     const r = app().getBoundingClientRect(), x = o.x != null ? o.x : r.width / 2, y = o.y != null ? o.y : r.height * 0.6;
@@ -93,11 +93,11 @@
   function onPlay(btn) {
     const s = SONGS[sel];
     if (s.tag === 'vip') { UI.toast('VIP song – unlocked in the full version'); A.soft(); return; }
-    if (!s.play) { UI.toast('Demo: only “Ta Làm Mây Trời” is playable'); A.soft(); return; }
+    if (!s.play) { UI.toast('Demo: only “We Are Clouds in the Sky” is playable'); A.soft(); return; }
     const p = centerOf(btn || $('#btnPlay')); UI.startGame(p);
   }
 
-  /* ----- vào / ra màn chơi ----- */
+  /* ----- enter / leave gameplay ----- */
   UI.startGame = function (origin) {
     if (!A.ready()) { UI.toast('Loading music…'); return; }
     A.stopLobby(0.7); Scene.setMode('game'); A.ui();
@@ -111,17 +111,17 @@
     setTimeout(() => A.startLobby(window.CHART.hook, 0.9), 450);
   };
 
-  /* ----- KẾT QUẢ ----- */
+  /* ----- RESULT ----- */
   const timers = [];
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   UI.showResult = function (res) {
     lastRes = res; timers.forEach(clearTimeout); timers.length = 0;
     const s = SONGS[sel], R = $('#result');
-    // lưu
+    // save
     const bestOld = (save.best[s.id] || {})[res.level] || 0, isNew = res.score > bestOld;
     save.best[s.id] = save.best[s.id] || {}; if (isNew) save.best[s.id][res.level] = res.score;
     save.stars[s.id] = Math.max(save.stars[s.id] || 0, res.stars); if (res.crown) save.crown[s.id] = 1; persist();
-    // điền dữ liệu
+    // fill in data
     $('#rTitle').textContent = s.title; $('#rArtist').textContent = s.artist.split(' · ')[0]; $('#rLevel').textContent = LEVEL_VN[res.level];
     $('#rScore').textContent = '0'; $('#rBest').textContent = 'Best ' + nf(isNew ? res.score : bestOld);
     $('#rRank span').textContent = res.rank; $('#rRank').classList.remove('in'); $('#rNew').classList.remove('on');
@@ -134,11 +134,11 @@
     $('#rwStar').textContent = '+' + res.stars; $('#rwGem').textContent = '+' + gems; $('#rwCrownBox').classList.toggle('off', !res.crown);
     $('#rNext').innerHTML = '<h4>Up next</h4>' + SONGS.filter((x) => x.id !== s.id).slice(0, 2).map((x) =>
       `<div class="nrow"><img alt="" src="${Art.coverURL(x.key, 160)}"><div class="t"><b>${x.title}</b><small>${x.artist}</small></div><span class="diff ${x.diff}">${x.dl}</span></div>`).join('');
-    // chuyển cảnh + nhạc nền nhẹ
+    // transition + soft background music
     FX.clear(); Scene.setMode('result'); A.songStop();
     UI.go('result', { x: app().getBoundingClientRect().width / 2, y: app().getBoundingClientRect().height * 0.4, dur: 900 });
     A.startLobby(window.CHART.hook, 0.45);
-    // chuỗi hoạt cảnh
+    // animation sequence
     const a = app().getBoundingClientRect(), U = u();
     later(() => R.classList.add('show'), 500);
     const starEls = $$('#rStars .rs');
@@ -188,7 +188,7 @@
     })();
   }
 
-  /* ----- EQ trên hero ----- */
+  /* ----- EQ on the hero ----- */
   function drawEQ(dt) {
     const c = $('#eq'), g = c.getContext('2d'), w = c.width, h = c.height, n = 36; eqT += dt;
     g.clearRect(0, 0, w, h); A.spectrum(eqArr);
@@ -203,7 +203,7 @@
   }
   UI.tick = function (dt) { if (cur === 'home') drawEQ(dt); };
 
-  /* ----- khởi tạo ----- */
+  /* ----- init ----- */
   UI.init = function () {
     setAccent(SONGS[0]); renderHero(false); renderList();
     $('#btnPlay').addEventListener('click', () => onPlay($('#btnPlay')));

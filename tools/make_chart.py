@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-make_chart.py  -  Sinh chart (easy / normal / hard) bám GIAI ĐIỆU THẬT của bài hát.
+make_chart.py  -  Generates charts (easy / normal / hard) that follow the song's REAL MELODY.
 
-Quy trình (mỗi bước có cache trong thư mục --cache nên chạy lại rất nhanh):
+Pipeline (each step is cached in the --cache directory, so reruns are very fast):
 
-  1. decode      ffmpeg -> wav 44.1 kHz stereo. (Đã kiểm chứng: Chromium decodeAudioData
-                 cho đúng từng mẫu như ffmpeg, lệch 0 mẫu -> thời gian chart = thời gian trình duyệt.)
-  2. separate    Tách GIỌNG HÁT bằng UVR-MDX-NET-Voc_FT (ONNX, chạy bằng onnxruntime + numpy).
-                 Nhờ vậy đường pitch của giọng rất sạch, không bị đàn/bass lấn.
-  3. pitch       pyin (librosa) trên stem giọng  ->  đường F0 -> làm sạch (octave, median)
-  4. melody      Cắt đường F0 thành NỐT (đổi cao độ / khoảng lặng / nhấn lại cùng cao độ),
-                 gộp đuôi luyến láy, tinh chỉnh thời điểm onset theo spectral-flux của giọng.
-  5. grid        Tìm BPM + pha của lưới nhịp từ onset nhạc đệm (bài này là 130.00 BPM, lưới rất chuẩn),
-                 xác định downbeat bằng độ mới của hợp âm.
-  6. rhythm      Tìm sự kiện nhịp (guitar/kick/snare...) trong stem nhạc đệm (= mix - giọng).
-  7. sections    Chia đoạn (verse/chorus...), cụm câu hát (phrase), chọn đoạn hook cho màn Home.
-  8. levels      Với mỗi độ khó: chọn nốt (giai điệu ưu tiên, nhịp lấp chỗ trống), hold, double, gold,
-                 gán làn theo đường nét giai điệu, chống nhàm chán, tự chỉnh mật độ về đúng mục tiêu.
-  9. export      chart.js (window.CHART=...), chart.json, và (tuỳ chọn --verify) ảnh + REPORT.md
+  1. decode      ffmpeg -> 44.1 kHz stereo wav. (Verified: Chromium decodeAudioData
+                 is sample-exact like ffmpeg, 0-sample offset -> chart time = browser time.)
+  2. separate    Separate the VOCALS with UVR-MDX-NET-Voc_FT (ONNX, run with onnxruntime + numpy).
+                 This keeps the vocal pitch contour very clean, not swamped by guitar/bass.
+  3. pitch       pyin (librosa) on the vocal stem  ->  F0 contour -> cleanup (octave, median)
+  4. melody      Cut the F0 contour into NOTES (pitch change / silence / re-articulation at the same pitch),
+                 merge melismatic tails, refine onset times using the vocal spectral flux.
+  5. grid        Find the BPM + phase of the beat grid from accompaniment onsets (this song is 130.00 BPM, a very tight grid),
+                 find the downbeat from chord novelty.
+  6. rhythm      Find rhythm events (guitar/kick/snare...) in the accompaniment stem (= mix - vocals).
+  7. sections    Split into sections (verse/chorus...) and sung phrases, pick the hook section for the Home screen.
+  8. levels      For each difficulty: choose notes (melody first, rhythm fills the gaps), hold, double, gold,
+                 assign lanes by melodic contour, avoid monotony, auto-tune density to the target.
+  9. export      chart.js (window.CHART=...), chart.json, and (optional --verify) images + REPORT.md
 
-Chạy:
+Run:
     python3 make_chart.py --song song.mp3 --out ./chart --cache ./cache [--verify]
 
-Thư viện: numpy scipy librosa soundfile onnxruntime matplotlib (+ basic-pitch tuỳ chọn để đối chiếu).
-Mô hình tách giọng được tải tự động từ GitHub (UVR-MDX-NET-Voc_FT.onnx, ~67 MB) nếu chưa có.
+Libraries: numpy scipy librosa soundfile onnxruntime matplotlib (+ optional basic-pitch for cross-checking).
+The vocal-separation model is downloaded automatically from GitHub (UVR-MDX-NET-Voc_FT.onnx, ~67 MB) if missing.
 """
 import argparse, json, math, os, subprocess, sys, time, urllib.request, warnings
 from pathlib import Path
@@ -34,23 +34,23 @@ import numpy as np
 warnings.filterwarnings("ignore")
 
 # ----------------------------------------------------------------------------------------------
-# Hằng số chung
+# Shared constants
 # ----------------------------------------------------------------------------------------------
-SR = 44100                    # tần số lấy mẫu phân tích
-HOP = 256                     # 5.805 ms / khung  (đường pitch, năng lượng, flux giọng)
-FR = HOP / SR                 # giây / khung
-HOP_FINE = 128                # 2.9 ms / khung (onset nhạc đệm, chính xác hơn)
+SR = 44100                    # analysis sample rate
+HOP = 256                     # 5.805 ms / frame  (pitch contour, energy, vocal flux)
+FR = HOP / SR                 # seconds / frame
+HOP_FINE = 128                # 2.9 ms / frame (accompaniment onsets, more precise)
 FR_FINE = HOP_FINE / SR
 MODEL_URL = ("https://github.com/TRvlvr/model_repo/releases/download/"
              "all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx")
 
-# Độ lệch (giây) của bộ dò onset đã đo bằng tín hiệu tổng hợp (calib): flux đạt đỉnh SỚM hơn
-# thời điểm tấn công thật ~ 6.7 ms với tiếng đàn gảy (n_fft 1024 / hop 128); với giọng ~ 0.
+# Bias (seconds) of the onset detector, measured with synthetic signals (calib): flux peaks EARLIER than
+# the true attack by ~ 6.7 ms for plucked strings (n_fft 1024 / hop 128); ~ 0 for vocals.
 BIAS_STRUM = 0.0067
 BIAS_VOCAL = 0.0010
 
 LEVEL_CFG = {
-    #            khoảng cách tối thiểu (mọi làn / cùng làn), mục tiêu nốt/giây, tỉ lệ hold, double, số gold
+    #            min spacing (any lane / same lane), target notes/sec, hold ratio, double, gold count
     "easy":   dict(min_gap=0.28, min_same=0.26, target=(2.0, 2.5), hold=(0.07, 0.09), dbl=(0.000, 0.008),
                    gold=8,  fill_gap=0.95, q_mel=0.42, hold_min=0.55),
     "normal": dict(min_gap=0.16, min_same=0.20, target=(3.2, 3.8), hold=(0.09, 0.12), dbl=(0.045, 0.065),
@@ -65,7 +65,7 @@ def log(*a):
 
 
 # ----------------------------------------------------------------------------------------------
-# 1. decode + 2. tách giọng
+# 1. decode + 2. vocal separation
 # ----------------------------------------------------------------------------------------------
 def decode(song, cache):
     out = cache / "song44.wav"
@@ -134,7 +134,7 @@ def separate(wav, cache, model_path):
 
 
 # ----------------------------------------------------------------------------------------------
-# 3. đặc trưng
+# 3. features
 # ----------------------------------------------------------------------------------------------
 def load_mono(path):
     import soundfile as sf
@@ -143,7 +143,7 @@ def load_mono(path):
 
 
 def log_flux(y, hop, n_fft, fmin, fmax, n_mels):
-    """Spectral flux (log-mel, nửa sóng dương) - nền tảng để dò onset."""
+    """Spectral flux (log-mel, half-wave rectified) - the basis for onset detection."""
     import librosa
     S = librosa.feature.melspectrogram(y=y, sr=SR, n_fft=n_fft, hop_length=hop, n_mels=n_mels,
                                        fmin=fmin, fmax=fmax, power=2.0)
@@ -158,7 +158,7 @@ def rms_db(y, hop):
 
 
 def parabolic(f, i):
-    """Nội suy parabol quanh đỉnh -> chỉ số khung thực."""
+    """Parabolic interpolation around the peak -> fractional frame index."""
     if i <= 0 or i >= len(f) - 1:
         return float(i)
     a, b, c = f[i - 1], f[i], f[i + 1]
@@ -181,25 +181,25 @@ def extract_pitch(vocals, cache):
 
 
 # ----------------------------------------------------------------------------------------------
-# 4. giai điệu: đường pitch sạch -> nốt
+# 4. melody: clean pitch contour -> notes
 # ----------------------------------------------------------------------------------------------
 def clean_pitch(f0, vf, rv):
-    """Trả về midi (nan khi không có tiếng), mảng bool voiced."""
+    """Returns midi (nan where there is no sound) and a boolean voiced array."""
     import librosa
     from scipy.ndimage import median_filter
     n = len(rv)
     f0, vf = f0[:n], vf[:n]
-    active = rv > np.percentile(rv, 95) - 34                       # có giọng thật (bỏ phần đuôi vang)
+    active = rv > np.percentile(rv, 95) - 34                       # real vocals present (drops the reverb tail)
     m = np.where(np.isfinite(f0), librosa.hz_to_midi(np.where(np.isfinite(f0), f0, 100.0)), np.nan)
     ok = np.isfinite(m) & vf & active
     m2 = np.full(n, np.nan)
     m2[ok] = m[ok]
     idx = np.where(ok)[0]
-    for a, b in zip(idx[:-1], idx[1:]):                            # vá lỗ hổng <= 4 khung (23 ms)
+    for a, b in zip(idx[:-1], idx[1:]):                            # patch gaps <= 4 frames (23 ms)
         if 1 < b - a <= 5:
             m2[a:b + 1] = np.interp(np.arange(a, b + 1), [a, b], [m2[a], m2[b]])
     voiced = np.isfinite(m2)
-    # sửa lỗi nhảy octave: so với trung vị trượt ±1 s
+    # fix octave jumps: compare with the sliding median over ±1 s
     W = int(1.0 / FR)
     for i in np.where(voiced)[0]:
         s = m2[max(0, i - W):i + W + 1]
@@ -211,7 +211,7 @@ def clean_pitch(f0, vf, rv):
             if abs(m2[i] - med) > 7 and abs(m2[i] + sh - med) < 5:
                 m2[i] += sh
                 break
-    mf = m2.copy()                                                 # median 7 khung (40 ms) trong mỗi đoạn có tiếng
+    mf = m2.copy()                                                 # 7-frame (40 ms) median within each voiced run
     runs = np.split(np.arange(n), np.where(np.diff(voiced.astype(int)) != 0)[0] + 1)
     for r in runs:
         if voiced[r[0]] and len(r) >= 7:
@@ -220,7 +220,7 @@ def clean_pitch(f0, vf, rv):
 
 
 def vocal_onset_candidates(fv, rv):
-    """Đỉnh flux của giọng kèm 'rise' (tăng năng lượng) và 'dip' (độ trũng trước đó)."""
+    """Vocal flux peaks with 'rise' (energy increase) and 'dip' (the trough before it)."""
     from scipy.signal import find_peaks
     k = np.ones(3) / 3
     fs = np.convolve(fv, k, mode="same")
@@ -238,8 +238,8 @@ def vocal_onset_candidates(fv, rv):
 
 
 def segment_notes(m, voiced, onset_c):
-    """Máy trạng thái: bắt đầu nốt mới khi (a) hết tiếng, (b) cao độ lệch >=0.8 bán cung >= 5 khung,
-    (c) nhấn lại cùng cao độ (đỉnh flux sau một chỗ trũng năng lượng)."""
+    """State machine: start a new note when (a) the voice stops, (b) pitch deviates >=0.8 semitone for >= 5 frames,
+    (c) the same pitch is re-articulated (flux peak after an energy dip)."""
     n = len(m)
     re_art = set(c["i"] for c in onset_c if c["rise"] >= 4.0 and c["dip"] >= 2.5)
     min_part = int(0.035 / FR)
@@ -281,7 +281,7 @@ def segment_notes(m, voiced, onset_c):
 
 
 def build_melody(m, voiced, onset_c, fv_fine_peaks, rv, fv):
-    """Từ đoạn cắt -> danh sách nốt giai điệu, gộp đuôi, tinh chỉnh onset."""
+    """From segments -> list of melody notes, merging tails, refining onsets."""
     segs = segment_notes(m, voiced, onset_c)
     min_len = int(0.080 / FR)
     notes = []
@@ -293,7 +293,7 @@ def build_melody(m, voiced, onset_c, fv_fine_peaks, rv, fv):
         core = v[int(0.02 / FR):-int(0.02 / FR)] if len(v) > 12 else v
         notes.append(dict(i0=s, i1=e, p=float(np.median(core))))
 
-    # gộp: (1) đuôi ngắn không có onset, (2) cùng cao độ liền kề không có onset / khoảng lặng
+    # merge: (1) short tails with no onset, (2) adjacent same-pitch notes with no onset / silence between them
     onset_idx = np.array(sorted(c["i"] for c in onset_c if c["rise"] >= 4.0))
     def has_onset(a, b):
         return bool(len(onset_idx) and np.any((onset_idx >= a - 2) & (onset_idx <= b + 2)))
@@ -312,7 +312,7 @@ def build_melody(m, voiced, onset_c, fv_fine_peaks, rv, fv):
         merged.append(nt)
     notes = merged
 
-    # tinh chỉnh onset: tìm đỉnh flux giọng gần i0 (±50 ms), không vượt quá nốt trước
+    # refine onset: find the vocal flux peak near i0 (±50 ms), not passing the previous note
     out = []
     for k, nt in enumerate(notes):
         i0 = nt["i0"]
@@ -334,7 +334,7 @@ def build_melody(m, voiced, onset_c, fv_fine_peaks, rv, fv):
         nt2 = dict(nt)
         nt2["i0f"] = t_on / FR
         nt2["t"] = float(t_on)
-        # kết thúc: lúc năng lượng giảm 12 dB so với đỉnh trong nốt, hoặc hết đoạn
+        # end: when energy drops 12 dB below the peak within the note, or at the end of the segment
         a, b = nt["i0"], nt["i1"]
         pk = rv[a:b].max() if b > a else rv[a]
         below = np.where(rv[a:b] < pk - 12)[0]
@@ -347,10 +347,10 @@ def build_melody(m, voiced, onset_c, fv_fine_peaks, rv, fv):
 
 
 # ----------------------------------------------------------------------------------------------
-# 5. lưới nhịp
+# 5. beat grid
 # ----------------------------------------------------------------------------------------------
 def detect_inst_events(inst):
-    """Sự kiện nhịp trong nhạc đệm: đỉnh flux có prominence, độ mạnh chuẩn hoá theo vùng lân cận."""
+    """Rhythm events in the accompaniment: flux peaks with prominence, strength normalized by the local neighborhood."""
     from scipy.signal import find_peaks
     f = log_flux(inst, HOP_FINE, 1024, 30, 12000, 96)
     fs = np.convolve(f, np.ones(3) / 3, mode="same")
@@ -367,7 +367,7 @@ def detect_inst_events(inst):
 
 
 def fit_grid(events):
-    """Tìm BPM + pha lưới 1/8 từ các sự kiện mạnh. Trả về (bpm, off8) với lưới 1/8: off8 + k*E."""
+    """Find the BPM + 1/8-grid phase from strong events. Returns (bpm, off8) for the 1/8 grid: off8 + k*E."""
     t = np.array([e["t"] for e in events])
     s = np.array([e["s"] for e in events])
     keep = s >= np.percentile(s, 50)
@@ -382,7 +382,7 @@ def fit_grid(events):
     r, bpm, ph = best
     E = 60.0 / bpm / 2
     off = ph / (2 * np.pi) * E
-    # hồi quy tuyến tính tinh chỉnh trên các sự kiện nằm sát lưới (<20 ms)
+    # linear-regression refinement on events lying close to the grid (<20 ms)
     for _ in range(3):
         k = np.round((t - off) / E)
         res = t - (off + k * E)
@@ -399,7 +399,7 @@ def fit_grid(events):
 
 
 def find_downbeat(inst, off, E, dur):
-    """Pha 8 ô (0..7) của downbeat, dựa trên độ mới của hợp âm (bass/chroma) tại mỗi ô 1/8."""
+    """Downbeat phase over 8 cells (0..7), based on chord (bass/chroma) novelty at each 1/8 cell."""
     import librosa
     C = librosa.feature.chroma_cqt(y=inst, sr=SR, hop_length=512, fmin=librosa.note_to_hz("C2"),
                                    n_octaves=4, n_chroma=12, bins_per_octave=36)
@@ -423,7 +423,7 @@ def find_downbeat(inst, off, E, dur):
 
 
 def make_grid(bpm, off, down_phase, dur):
-    """beats (mỗi phách) và downbeats (mỗi ô nhịp 4/4). down_phase = chỉ số ô 1/8 (0..7) là downbeat."""
+    """beats (every beat) and downbeats (every 4/4 bar). down_phase = index of the 1/8 cell (0..7) that is the downbeat."""
     E = 60.0 / bpm / 2
     beats, downs = [], []
     k = -16
@@ -438,7 +438,7 @@ def make_grid(bpm, off, down_phase, dur):
 
 
 class Grid:
-    """Truy vấn lưới con (1/8, 1/16 phách) quanh một thời điểm."""
+    """Query the sub-grid (1/8, 1/16 beat) around a given time."""
 
     def __init__(self, bpm, off):
         self.E = 60.0 / bpm / 2
@@ -451,7 +451,7 @@ class Grid:
         return tg, abs(tg - t), int(k)
 
     def snap(self, t, tol8=0.040, tol16=0.030):
-        """Hít vào lưới 1/8 nếu <= tol8, nếu không thì 1/16 nếu <= tol16, nếu không giữ nguyên."""
+        """Snap to the 1/8 grid if <= tol8, otherwise to 1/16 if <= tol16, otherwise leave as is."""
         t8, d8, _ = self.nearest(t, 1)
         if d8 <= tol8:
             return float(t8), "8"
@@ -461,7 +461,7 @@ class Grid:
         return float(t), "raw"
 
     def beat_pos(self, t, down_phase):
-        """(là_phách, là_downbeat, độ_lệch_s) của ô 1/8 gần nhất."""
+        """(is_beat, is_downbeat, offset_s) of the nearest 1/8 cell."""
         tg, d, k = self.nearest(t, 1)
         is_beat = ((k - down_phase) % 2 == 0)
         is_down = ((k - down_phase) % 8 == 0)
@@ -469,7 +469,7 @@ class Grid:
 
 
 # ----------------------------------------------------------------------------------------------
-# 7. đoạn bài, câu hát, hook
+# 7. sections, phrases, hook
 # ----------------------------------------------------------------------------------------------
 def analyse_sections(rm, rv, ri, bpm, down_t0, dur):
     from sklearn.cluster import AgglomerativeClustering
@@ -487,7 +487,7 @@ def analyse_sections(rm, rv, ri, bpm, down_t0, dur):
         spans.append((a, e))
     feats = np.array(feats)
     Z = (feats - feats.mean(0)) / (feats.std(0) + 1e-6)
-    # làm mượt nhẹ rồi gom nhóm CHỈ giữa các ô nhịp liền kề (connectivity dạng chuỗi)
+    # light smoothing, then cluster ONLY between adjacent bars (chain-shaped connectivity)
     Zs = np.array([Z[max(0, i - 1):i + 2].mean(0) for i in range(len(Z))])
     from scipy.sparse import diags
     n = len(Zs)
@@ -500,7 +500,7 @@ def analyse_sections(rm, rv, ri, bpm, down_t0, dur):
         if i == n or lab[i] != lab[i - 1]:
             secs.append(dict(b0=s0, b1=i))
             s0 = i
-    # gộp đoạn quá ngắn (< 3 ô) vào đoạn lân cận giống nhất
+    # merge sections that are too short (< 3 bars) into the most similar neighbor
     changed = True
     while changed and len(secs) > 3:
         changed = False
@@ -546,7 +546,7 @@ def section_at(sections, t):
 
 
 def split_phrases(mel, gap=0.42):
-    """Câu hát = chuỗi nốt liền nhau, tách khi khoảng nghỉ >= gap giây."""
+    """Phrase = a run of consecutive notes, split when the rest is >= gap seconds."""
     phr, cur = [], [0]
     for i in range(1, len(mel)):
         if mel[i]["t"] - mel[i - 1]["t_end"] >= gap:
@@ -563,7 +563,7 @@ def split_phrases(mel, gap=0.42):
 
 
 def choose_hook(sections, downs, mel, phrases, bar):
-    """Đoạn 8 ô nhịp (~14.8 s) trong điệp khúc, bắt đầu đúng downbeat sát đầu một câu hát."""
+    """An 8-bar span (~14.8 s) inside the chorus, starting exactly on a downbeat close to the start of a sung phrase."""
     best = None
     ph_starts = np.array([p["t0"] for p in phrases])
     for i, d in enumerate(downs[:-9]):
@@ -577,7 +577,7 @@ def choose_hook(sections, downs, mel, phrases, bar):
             if len(nn) < 10:
                 continue
             sec = section_at(sections, (a + b) / 2)
-            cover = sum(min(x["t_end"], b) - x["t"] for x in nn) / (b - a)           # giọng hát phủ bao nhiêu
+            cover = sum(min(x["t_end"], b) - x["t"] for x in nn) / (b - a)           # how much of the span the vocals cover
             near = np.min(np.abs(ph_starts - a)) if len(ph_starts) else 9
             pstd = np.std([x["p"] for x in nn])
             score = (1.0 * (sec["label"] == "chorus") + 0.8 * sec["energy"] + 1.2 * cover + 0.15 * pstd
@@ -588,15 +588,15 @@ def choose_hook(sections, downs, mel, phrases, bar):
 
 
 # ----------------------------------------------------------------------------------------------
-# 8. dựng chart cho từng độ khó
+# 8. build the chart for each difficulty
 # ----------------------------------------------------------------------------------------------
 def pitch_bands(pitches):
-    """Ngưỡng bán cung chia 4 làn đều nhau theo phân vị 25/50/75 (làm tròn bán cung -> cùng cao độ = cùng làn)."""
+    """Semitone thresholds that divide the pitches evenly into 4 lanes by the 25/50/75 percentiles (rounded to semitones -> same pitch = same lane)."""
     r = np.round(pitches)
     edges = []
     for q in (30, 52, 70):
         edges.append(np.percentile(r, q))
-    # biên đặt giữa 2 bán cung nguyên (x.5) để nốt cùng cao độ luôn rơi cùng một làn
+    # put the boundary between two whole semitones (x.5) so notes of the same pitch always fall in the same lane
     edges = [math.floor(e) + 0.5 if True else e for e in edges]
     for i in range(1, 3):
         if edges[i] <= edges[i - 1]:
@@ -610,14 +610,14 @@ def lane_of(p, edges):
 
 
 def build_candidates(mel, rhythm, grid, down_phase, sections, bpm):
-    """Gộp nốt giai điệu + sự kiện nhịp thành một danh sách ứng viên có điểm ưu tiên."""
+    """Merge melody notes + rhythm events into one candidate list with priority scores."""
     cands = []
     ev_t = np.array([e["t"] for e in rhythm]) if rhythm else np.array([])
     for k, n in enumerate(mel):
         t, how = grid.snap(n["t"])
         shift = t - n["t"]
         acc = 0.0
-        if len(ev_t):                                         # trùng với một sự kiện nhạc đệm mạnh?
+        if len(ev_t):                                         # coincides with a strong accompaniment event?
             j = int(np.argmin(np.abs(ev_t - t)))
             if abs(ev_t[j] - t) <= 0.05:
                 acc = rhythm[j]["s"]
@@ -635,7 +635,7 @@ def build_candidates(mel, rhythm, grid, down_phase, sections, bpm):
     for e in rhythm:
         t, how = grid.snap(e["t"], tol8=0.030, tol16=0.025)
         is_beat, is_down, _ = grid.beat_pos(t, down_phase)
-        # bỏ nếu trùng sát một nốt giai điệu (đã tính vào 'acc' của nốt đó)
+        # skip if it nearly coincides with a melody note (already counted in that note's 'acc')
         if len(mel_t) and np.min(np.abs(mel_t - t)) < 0.06:
             continue
         sc = 0.30 + 0.55 * min(1.0, e["s"]) + 0.14 * is_beat + 0.08 * is_down
@@ -643,7 +643,7 @@ def build_candidates(mel, rhythm, grid, down_phase, sections, bpm):
                           dur=0.0, score=float(sc), acc=float(e["s"]), beat=is_beat, down=is_down,
                           phrase=-1, pfirst=False, plast=False, s=e["s"]))
     cands.sort(key=lambda c: c["t"])
-    # gán cao độ cho nốt nhịp = cao độ nốt giai điệu đang/vừa vang
+    # give rhythm notes the pitch of the melody note that is sounding / just sounded
     last_p, last_end = None, -9
     mi = 0
     for c in cands:
@@ -652,7 +652,7 @@ def build_candidates(mel, rhythm, grid, down_phase, sections, bpm):
         else:
             if last_p is not None and c["t"] - last_end < 1.5:
                 c["p"] = last_p
-    # nốt nhịp đầu bài chưa có cao độ -> lấy của nốt giai điệu đầu tiên
+    # rhythm notes at the start of the song have no pitch yet -> use the first melody note's pitch
     first_p = next((c["p"] for c in cands if c["kind"] == "mel"), 62.0)
     for c in cands:
         if not np.isfinite(c["p"]):
@@ -662,8 +662,8 @@ def build_candidates(mel, rhythm, grid, down_phase, sections, bpm):
 
 
 def select_notes(cands, cfg, thr_mel, thr_rhy, dur_total):
-    """Chọn nốt: giai điệu trước (điểm cao -> thấp), rồi sự kiện nhịp; tôn trọng khoảng cách tối thiểu;
-    cuối cùng lấp các khoảng trống dài bằng sự kiện nhịp còn lại."""
+    """Select notes: melody first (high -> low score), then rhythm events; respect the minimum spacing;
+    finally fill long gaps with the remaining rhythm events."""
     gap = cfg["min_gap"]
     chosen = []
     times = []
@@ -693,20 +693,20 @@ def select_notes(cands, cfg, thr_mel, thr_rhy, dur_total):
     for c in mel:
         if can_add(c["t"]):
             add(c)
-    # ưu tiên sự kiện nhịp nằm ĐÚNG lưới (snap != raw): đặt đều đặn -> ít chặn nhau, đạt mật độ cao hơn
+    # prefer rhythm events ON the grid (snap != raw): evenly placed -> they block each other less, reaching higher density
     rhy = sorted([c for c in cands if c["kind"] == "rhy" and c["score"] >= thr_rhy],
                  key=lambda c: -(c["score"] + (0.35 if c["snap"] != "raw" else 0.0) + (0.2 if c["beat"] else 0.0)))
     for c in rhy:
         if can_add(c["t"]):
             add(c)
-    # densify: lấp thêm các vị trí 1/8 còn trống (có sự kiện nhạc thật) để bài không bị "thưa"
+    # densify: fill the remaining empty 1/8 positions (with real music events) so the song isn't "sparse"
     if cfg.get("densify"):
         rest = sorted([c for c in cands if c["kind"] == "rhy" and c["snap"] == "8" and c["score"] >= max(thr_rhy, cfg["densify"])
                        and c not in chosen], key=lambda c: -c["score"])
         for c in rest:
             if can_add(c["t"]):
                 add(c)
-    # lấp chỗ trống: khoảng cách giữa hai nốt liền kề > fill_gap -> thêm sự kiện nhịp mạnh nhất nằm giữa
+    # fill gaps: spacing between two adjacent notes > fill_gap -> add the strongest rhythm event lying between them
     pool = sorted([c for c in cands if c["kind"] == "rhy" and c not in chosen and c["score"] >= 0.45],
                   key=lambda c: -c["score"])
     for _ in range(3):
@@ -737,7 +737,7 @@ def build_level(level, cands, mel_pitches, sections, phrases, edges, bpm, dur_to
     chosen = select_notes([dict(c) for c in cands], cfg, thr_mel, thr_rhy, dur_total)
     notes = [dict(c) for c in chosen]
 
-    # --- hold: nốt giai điệu kéo dài ----------------------------------------------------------
+    # --- hold: sustained melody notes ---------------------------------------------------------
     N = len(notes)
     lo, hi = cfg["hold"]
     want = int(round(N * (lo + hi) / 2))
@@ -747,16 +747,16 @@ def build_level(level, cands, mel_pitches, sections, phrases, edges, bpm, dur_to
     for n in holds:
         n["hold"] = True
         n["d"] = float(min(4.0, max(0.5, n["dur"] - 0.06)))
-    # trong thời gian hold chỉ giữ lại vài nốt nhịp rõ ràng (tối đa 2 ở normal, 3 ở hard), còn lại bỏ
+    # during a hold keep only a few clear rhythm notes (at most 2 on normal, 3 on hard), drop the rest
     drop = set()
     ordered = sorted(notes, key=lambda n: n["t"])
     for h in holds:
         inside = [x for x in ordered if h["t"] + 0.02 < x["t"] < h["t"] + h["d"] and x is not h]
         inside = [x for x in inside if id(x) not in drop]
-        keep = []                                       # thời điểm các nốt được giữ lại trong lúc hold
+        keep = []                                       # times of the notes kept during the hold
         rh = [x for x in inside if x["kind"] == "rhy" and x["score"] >= 0.5 and x["beat"] and not x.get("hold")]
         if level != "easy":
-            # trong lúc giữ hold (1 ngón), ngón còn lại vẫn được gõ vài nốt nhịp rõ ràng, cách nhau >= 0.35 s
+            # while one finger holds, the other finger still taps a few clear rhythm notes, >= 0.35 s apart
             quota = 2 if level == "normal" else 3
             for x in sorted(rh, key=lambda x: -x["score"]):
                 if len(keep) >= quota:
@@ -774,7 +774,7 @@ def build_level(level, cands, mel_pitches, sections, phrases, edges, bpm, dur_to
 
 
 def assign_lanes(notes, edges, cfg):
-    """Gán làn theo đường nét giai điệu + luật chống nhàm chán + tránh chồng hold."""
+    """Assign lanes by melodic contour + anti-monotony rules + avoiding overlapping holds."""
     notes.sort(key=lambda n: n["t"])
     mel_idx = [i for i, n in enumerate(notes) if n["kind"] == "mel"]
     nxt_mel_lane = [None] * len(notes)
@@ -787,9 +787,9 @@ def assign_lanes(notes, edges, cfg):
         if notes[i]["kind"] == "mel":
             cur = lane_of(notes[i]["p"], edges)
             curp = notes[i]["p"]
-    hold_until = [-9.0] * 4          # thời điểm mỗi làn rảnh trở lại (đang giữ hold)
-    last_t = [-9.0] * 4              # thời điểm nốt gần nhất trong từng làn
-    hist = []                        # (lane, t) lịch sử
+    hold_until = [-9.0] * 4          # time each lane becomes free again (while holding)
+    last_t = [-9.0] * 4              # time of the latest note in each lane
+    hist = []                        # (lane, t) history
     alt = 1
     min_same = cfg["min_same"]
     for i, n in enumerate(notes):
@@ -807,7 +807,7 @@ def assign_lanes(notes, edges, cfg):
                 if not 0 <= L <= 3:
                     L = prev - alt
             L = min(3, max(0, L))
-        # chống nhàm: 3 nốt cùng làn rồi thì nốt thứ 4 phải đổi làn (về phía cao độ kế tiếp)
+        # anti-monotony: after 3 notes in the same lane, the 4th must change lane (toward the next pitch)
         if len(hist) >= 3 and all(h[0] == L for h in hist[-3:]):
             np_ = nxt_mel_p[i]
             d = 1 if (np_ is not None and np_ > n["p"]) else -1
@@ -817,12 +817,12 @@ def assign_lanes(notes, edges, cfg):
             if not 0 <= L2 <= 3:
                 L2 = L - d
             L = L2
-        # tránh nhảy 3 làn liên tiếp trong khoảng < 0.25 s
+        # avoid consecutive 3-lane jumps within < 0.25 s
         if len(hist) >= 2:
             (l1, t1), (l2, t2) = hist[-2], hist[-1]
             if abs(l2 - l1) == 3 and abs(L - l2) == 3 and t - t2 < 0.25 and t2 - t1 < 0.25:
                 L = l2 + (2 if L > l2 else -2)
-        # không đặt vào làn đang bị hold, hay quá sát nốt cùng làn
+        # don't place in a lane that is being held, or too close to a note in the same lane
         def busy(l):
             return t < hold_until[l] - 1e-6 or t - last_t[l] < min_same - 1e-6
         if busy(L):
@@ -851,7 +851,7 @@ def add_doubles_and_gold(notes, cfg, sections, phrases, level):
     def eligible(n):
         if n.get("hold") or n["kind"] == "mel" and n["dur"] > 0.9:
             return False
-        for (a, b, l) in holds:                      # không double trong lúc đang giữ hold, và 0.35 s sau đó
+        for (a, b, l) in holds:                      # no doubles while a hold is active, nor for 0.35 s after it
             if a - 0.15 < n["t"] < b + 0.35:
                 return False
         return True
@@ -875,14 +875,14 @@ def add_doubles_and_gold(notes, cfg, sections, phrases, level):
     pair = {0: 2, 1: 3, 2: 0, 3: 1}
     for n in chosen:
         l2 = pair[n["l"]]
-        # nếu làn đôi đang bị hold thì lấy làn khác không kề
+        # if the paired lane is being held, use another lane that isn't adjacent
         for cand_l in (l2, 3 - n["l"], (n["l"] + 2) % 4):
             if cand_l != n["l"] and not any(a - 0.2 < n["t"] < b + 0.1 and l == cand_l for a, b, l in holds):
                 n["l2"] = cand_l
                 break
         else:
             continue
-    # ---- gold: ~1 nốt cho mỗi câu hát "đáng giá", cách nhau >= 6 s ---------------------------
+    # ---- gold: ~1 note per "worthwhile" phrase, >= 6 s apart ---------------------------------
     by_phrase = {}
     for n in notes:
         if n["kind"] == "mel" and n["phrase"] >= 0:
@@ -920,7 +920,7 @@ def tune_level(level, cands, mel_pitches, sections, phrases, edges, bpm, dur_tot
         notes, cfg_, _ = build_level(level, cands, mel_pitches, sections, phrases, edges, bpm, dur_total, float(q),
                                      down_phase, grid, None)
         dens = len(notes) / active
-        # ưu tiên mật độ nằm trong khoảng mục tiêu và gần giữa khoảng
+        # prefer a density inside the target range and close to its middle
         err = abs(dens - mid)
         if best is None or err < best[0]:
             best = (err, q, dens)
@@ -978,8 +978,8 @@ def run(song, out, cache, model):
         q, dens = tune_level(lv, cands, pitches, sections, phrases, edges, bpm, dur, down_phase, grid, rhythm,
                              t_first, t_last)
         notes, cfg, _ = build_level(lv, cands, pitches, sections, phrases, edges, bpm, dur, q, down_phase, grid, None)
-        notes = [n for n in notes if n["t"] < dur - 0.6]            # không đặt nốt sát cuối bài (bài đã tắt dần)
-        lv_edges = pitch_bands(np.array([n["p"] for n in notes]))  # chia làn theo phân vị CỦA CHÍNH các nốt được chọn -> 4 làn dùng đều
+        notes = [n for n in notes if n["t"] < dur - 0.6]            # no notes right at the end of the song (it has already faded out)
+        lv_edges = pitch_bands(np.array([n["p"] for n in notes]))  # split lanes by the percentiles of the chosen notes THEMSELVES -> all 4 lanes used evenly
         notes = assign_lanes(notes, lv_edges, cfg)
         notes = add_doubles_and_gold(notes, cfg, sections, phrases, lv)
         levels[lv] = notes

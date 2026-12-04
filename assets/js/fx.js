@@ -1,7 +1,7 @@
 /* =============================================================================
- * Mây Tiles – fx.js
- * Hệ hạt dùng chung cho cả 3 màn hình (vẽ cộng sáng 'lighter' trên canvas nổi phía trên UI):
- * tia lửa, vòng sóng, sao 4 cánh, pháo giấy, đèn trời bay lên, vệt sao rơi.
+ * Cloud Tiles – fx.js
+ * Particle system shared by all 3 screens (additive 'lighter' drawing on a canvas floating above the UI):
+ * sparks, ripple rings, 4-point flares, confetti, rising sky lanterns, falling-star trails.
  * ========================================================================== */
 (function () {
   const { TAU, rand, glow, sparkle, hex, rgb, lighten } = MT;
@@ -15,7 +15,7 @@
   FX.clear = () => { P.length = 0; };
   const add = (p) => { if (P.length < CAP()) P.push(p); };
 
-  /* tia sáng bắn toả */
+  /* radial burst of light rays */
   FX.burst = function (x, y, o = {}) {
     const n = Math.round((o.n || 14) * (MT.Q.tier === 0 ? 0.5 : 1)), col = o.color || '#ffffff', sp = o.speed || 260;
     for (let i = 0; i < n; i++) {
@@ -23,18 +23,18 @@
       add({ k: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.grav == null ? 380 : o.grav, l: 1, d: rand(0.45, 0.9) * (o.life || 1), r: rand(5, 13) * (o.size || 1), c: Array.isArray(col) ? col[i % col.length] : col, drag: 2.2 });
     }
   };
-  /* vòng sóng lan ra */
+  /* expanding ripple ring */
   FX.ring = (x, y, color = '#fff', max = 90, life = 0.5, w = 3) => add({ k: 'r', x, y, l: 1, d: life, c: color, max, w });
-  /* sao 4 cánh nhấp nháy */
+  /* twinkling 4-point star */
   FX.flare = (x, y, color = '#fff', size = 60, life = 0.5, rot = 0) => add({ k: 'f', x, y, l: 1, d: life, c: color, size, rot });
-  /* pillar ánh sáng dọc */
+  /* vertical light pillar */
   FX.pillar = (x, y, color, w = 40, h = 300, life = 0.4) => add({ k: 'p', x, y, l: 1, d: life, c: color, w, h });
-  /* đèn trời bay lên (thưởng khi combo) */
+  /* rising sky lantern (combo reward) */
   FX.lantern = function (x, y, k = 0, scale = 1) {
     const S = MT.Scene.getLantern && MT.Scene.getLantern(k); if (!S) return;
     add({ k: 'l', x, y, vx: rand(-14, 14), vy: -rand(70, 120), l: 1, d: rand(4.5, 6.5), s: rand(26, 40) * scale, sp: S, ph: rand(0, TAU) });
   };
-  /* pháo giấy */
+  /* confetti */
   FX.confetti = function (x, y, n = 40, spread = 1) {
     const cols = ['#ffd35a', '#ff62e8', '#35e6ff', '#9a72ff', '#ffffff', '#ff9a7a'];
     for (let i = 0; i < n * (MT.Q.tier === 0 ? 0.5 : 1); i++) {
@@ -42,7 +42,7 @@
       add({ k: 'c', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 520, l: 1, d: rand(2, 3.6), c: cols[i % cols.length], w: rand(5, 10), h: rand(8, 15), rot: rand(0, TAU), vr: rand(-9, 9), fl: rand(0, TAU) });
     }
   };
-  /* mưa sao rơi từ trên xuống (màn kết quả) */
+  /* shower of stars falling from the top (result screen) */
   FX.starfall = function (n = 30) { for (let i = 0; i < n; i++) add({ k: 's', x: rand(0, W), y: rand(-H * 0.2, 0), vx: rand(-20, 20), vy: rand(80, 260), g: 20, l: 1, d: rand(1.4, 2.6), r: rand(4, 9), c: ['#fff', '#ffe27a', '#ffd0ff', '#bfe9ff'][i % 4], drag: 0.2 }); };
 
   FX.draw = function (dt) {

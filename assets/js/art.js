@@ -1,7 +1,7 @@
 /* =============================================================================
- * Mây Tiles – art.js
- * Ảnh bìa bài hát vẽ bằng code (không dùng emoji / ảnh ngoài): mỗi bài là một cảnh nhỏ
- * theo cùng một phong cách – bầu trời gradient, vầng sáng, núi/đồi nhiều lớp, hạt phim.
+ * Cloud Tiles – art.js
+ * Song cover art drawn in code (no emoji / external images): each song is a small scene
+ * in one shared style – gradient sky, glow, layered mountains/hills, film grain.
  * ========================================================================== */
 (function () {
   const { TAU, rgb, hex, mix, lighten, darken, canvas, glow, rng, noise1D, fbm } = MT;
@@ -114,7 +114,7 @@
       sky(g, s, p); stars(g, s, 120, 5, 0.8);
       g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(MT.sparkle('#cfd8ff', 96), s * 0.18, s * 0.14, s * 0.3, s * 0.3); g.drawImage(MT.sparkle('#ffd0ff', 96), s * 0.66, s * 0.38, s * 0.22, s * 0.22); g.restore();
       const m = hex('#f3eeff'); orb(g, s * 0.66, s * 0.3, s * 0.14, m, 3);
-      g.fillStyle = rgb(p.top); g.beginPath(); g.arc(s * 0.7, s * 0.27, s * 0.13, 0, TAU); g.fill();            // lưỡi liềm
+      g.fillStyle = rgb(p.top); g.beginPath(); g.arc(s * 0.7, s * 0.27, s * 0.13, 0, TAU); g.fill();            // crescent
       const tg = g.createLinearGradient(s * 0.1, s * 0.12, s * 0.5, s * 0.32); tg.addColorStop(0, 'rgba(255,255,255,0)'); tg.addColorStop(1, 'rgba(255,255,255,.9)');
       g.strokeStyle = tg; g.lineWidth = 2; g.beginPath(); g.moveTo(s * 0.1, s * 0.12); g.lineTo(s * 0.5, s * 0.32); g.stroke();
       hills(g, s, [{ y: 0.88, a: 0.24, f: 2.2, c0: mix(p.mid, p.low, 0.3), c1: darken(p.top, 0.2) }, { y: 0.99, a: 0.2, f: 1.6, c0: darken(p.top, 0.2), c1: darken(p.top, 0.6) }], 31);

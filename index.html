@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a2e">
+<title>Mây Tiles</title>
+<link rel="stylesheet" href="assets/css/fonts.css">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<!-- ============ SVG icon set (no emoji) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c2"/><stop offset=".5" stop-color="#ffd35a"/><stop offset="1" stop-color="#ff9d1f"/></linearGradient>
+    <linearGradient id="gCrown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".55" stop-color="#ffc13a"/><stop offset="1" stop-color="#ff8a1f"/></linearGradient>
+    <linearGradient id="gGem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8f6ff"/><stop offset=".55" stop-color="#46c8ff"/><stop offset="1" stop-color="#7a5cff"/></linearGradient>
+    <linearGradient id="gAur" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#35e6ff"/><stop offset=".5" stop-color="#9a72ff"/><stop offset="1" stop-color="#ff62e8"/></linearGradient>
+    <linearGradient id="gStarOff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4d9a"/><stop offset="1" stop-color="#2c2260"/></linearGradient>
+  </defs>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.9-4.7 4.4 1.2 6.4L12 17.3 6.3 20.4l1.2-6.4L2.8 9.6l6.4-.9z" stroke-linejoin="round" stroke-width="1.6"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M2.8 8.2l4.6 3.9L12 4.6l4.6 7.5 4.6-3.9-1.6 10.6H4.4z" stroke-linejoin="round" stroke-width="1.4"/><circle cx="2.8" cy="7.6" r="1.6"/><circle cx="12" cy="4" r="1.7"/><circle cx="21.2" cy="7.6" r="1.6"/></symbol>
+  <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6.2 3.5h11.6L22 9.4 12 21 2 9.4z" stroke-linejoin="round" stroke-width="1.4"/><path d="M2 9.4h20M8.6 9.4L12 3.5l3.4 5.9L12 21z" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.2 11.2L12 3.8l8.8 7.4V20a1 1 0 0 1-1 1H15v-5.6H9V21H4.2a1 1 0 0 1-1-1z" stroke-linejoin="round" stroke-width="1.4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.6" r="4.4"/><path d="M3.8 20.6c0-3.9 3.6-6.4 8.2-6.4s8.2 2.5 8.2 6.4z" stroke-linejoin="round" stroke-width="1.2"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="12" width="5.2" height="9" rx="1.4"/><rect x="9.4" y="4" width="5.2" height="17" rx="1.4"/><rect x="15.8" y="9" width="5.2" height="12" rx="1.4"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 8.6A1.6 1.6 0 0 1 4.6 7h14.8A1.6 1.6 0 0 1 21 8.6V11H3z"/><path d="M4 12.2h16v7.3a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.5z"/><path d="M12 7C10.4 3.2 6 3.2 6.6 5.8c.3 1.3 2.8 1.2 5.4 1.2zM12 7c1.6-3.8 6-3.8 5.4-1.2-.3 1.3-2.8 1.2-5.4 1.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.4 15.4L21 21" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.6 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8a1 1 0 0 0-1.5.86z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4.6 12.2a7.6 7.6 0 1 0 2.4-5.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.2 3.8l.4 5.6 5.4-1z" stroke-linejoin="round" stroke-width="1.4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M3.5 9.5h3.7L12 5.6v12.8l-4.8-3.9H3.5z" stroke-linejoin="round" stroke-width="1.2"/><path d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.6" y="10.4" width="14.8" height="10.4" rx="2.6"/><path d="M8 10.4V8a4 4 0 0 1 8 0v2.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2c.9 5.8 3.8 8.8 10 10-6.2 1.2-9.1 4.2-10 10-.9-5.8-3.8-8.8-10-10C8.2 10.8 11.1 7.8 12 2z" stroke-linejoin="round" stroke-width="1"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3.1 2.3"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.6 2.4c.6 3.4-1.5 5-3 6.8C7.8 11.3 6.5 13 6.5 15.4a5.7 5.7 0 0 0 11.4.3c0-2.2-1-3.7-2.1-5-.2 1.2-.8 2-1.7 2.4.5-3.8-.2-7.7-1.5-10.7z"/></symbol>
+</svg>
+
+<div id="stage">
+<main id="app">
+  <canvas id="bg"></canvas>
+
+  <!-- ===================== HOME ===================== -->
+  <section id="home" class="screen">
+    <header class="top">
+      <div class="me">
+        <div class="avatar">
+          <svg viewBox="0 0 100 100" class="av">
+            <defs>
+              <linearGradient id="avBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a5cff"/><stop offset="1" stop-color="#ff62e8"/></linearGradient>
+              <linearGradient id="hat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2c2"/><stop offset="1" stop-color="#f0b45a"/></linearGradient>
+              <clipPath id="avClip"><circle cx="50" cy="50" r="50"/></clipPath>
+            </defs>
+            <g clip-path="url(#avClip)">
+              <rect width="100" height="100" fill="url(#avBg)"/>
+              <circle cx="78" cy="22" r="14" fill="#fff" opacity=".22"/>
+              <path d="M12 104c4-22 20-30 38-30s34 8 38 30z" fill="#2a1b6e"/>
+              <rect x="42" y="58" width="16" height="16" rx="6" fill="#f6c9a6"/>
+              <circle cx="50" cy="48" r="19" fill="#ffd9b8"/>
+              <path d="M30 44c3-17 37-17 40 0-8-6-30-6-40 0z" fill="#2b1650"/>
+              <path d="M6 44L50 6l44 38c-14-7-30-10-44-10S20 37 6 44z" fill="url(#hat)"/>
+              <path d="M18 41l32-30M30 38l20-25M50 34V9M70 38L50 13M82 41L50 11" stroke="#d9923a" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>
+              <path d="M30 44c10-5 30-5 40 0" fill="none" stroke="#c25a7c" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="43" cy="52" r="2.4" fill="#2b1650"/><circle cx="57" cy="52" r="2.4" fill="#2b1650"/>
+              <circle cx="38" cy="58" r="3.6" fill="#ff8fb0" opacity=".6"/><circle cx="62" cy="58" r="3.6" fill="#ff8fb0" opacity=".6"/>
+              <path d="M45 60q5 4 10 0" fill="none" stroke="#b5456a" stroke-width="2" stroke-linecap="round"/>
+            </g>
+          </svg>
+          <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="5"/><circle cx="50" cy="50" r="47" fill="none" stroke="url(#gAur)" stroke-width="5" stroke-linecap="round" stroke-dasharray="295" stroke-dashoffset="112" transform="rotate(-90 50 50)"/></svg>
+          <i class="lvl">47</i>
+        </div>
+        <div class="who">
+          <strong>Mây#03021987</strong>
+          <div class="chips">
+            <span class="chip"><svg class="ic" fill="url(#gGold)" stroke="#c97a14"><use href="#i-star"/></svg><b>246</b></span>
+            <span class="chip"><svg class="ic" fill="url(#gCrown)" stroke="#c97a14"><use href="#i-crown"/></svg><b>420</b></span>
+          </div>
+        </div>
+      </div>
+      <button class="btn vip" id="btnVip" type="button"><svg class="ic" fill="url(#gCrown)" stroke="#a85a0a"><use href="#i-crown"/></svg><span>Unlock<br>VIP songs</span></button>
+    </header>
+
+    <section class="hero" id="hero">
+      <div class="hero-bg"></div>
+      <div class="disc"><i></i></div>
+      <div class="cover"><img id="heroArt" alt=""><span class="gloss"></span></div>
+      <div class="hero-main">
+        <div class="hero-tags"><span class="tag hot" id="heroTag">HOT</span><span class="sotd">Song of the day</span></div>
+        <h2 id="heroTitle">Ta Làm Mây Trời</h2>
+        <p id="heroArtist">Original</p>
+        <div class="seg" id="levelSeg" role="tablist">
+          <button type="button" data-lv="easy">Easy</button><button type="button" data-lv="normal" class="on">Normal</button><button type="button" data-lv="hard">Hard</button>
+        </div>
+      </div>
+        <div class="meta"><span class="rate" id="heroRate"></span><span class="best" id="heroBest">Best 0</span></div>
+      <button class="btn play big" id="btnPlay" type="button"><svg class="ic"><use href="#i-play"/></svg><span>PLAY</span></button>
+      <canvas id="eq" width="360" height="40"></canvas>
+    </section>
+
+    <nav class="tabs" id="tabs">
+      <button type="button" class="on" data-g="all">All</button><button type="button" data-g="pop">Pop</button><button type="button" data-g="lofi">Lofi</button><button type="button" data-g="folk">Folk</button>
+      <button type="button" class="srch" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>
+    </nav>
+    <div class="list" id="list"></div>
+
+    <nav class="dock" id="dock">
+            <button type="button" class="on" data-t="home"><svg class="ic"><use href="#i-home"/></svg><em>Home</em></button>
+      <button type="button" data-t="me"><svg class="ic"><use href="#i-user"/></svg><em>Profile</em></button>
+      <button type="button" data-t="rank"><svg class="ic"><use href="#i-board"/></svg><em>Ranking</em></button>
+      <button type="button" data-t="soon"><svg class="ic"><use href="#i-gift"/></svg><em>Soon</em></button>
+    </nav>
+  </section>
+
+  <!-- ===================== GAME ===================== -->
+  <section id="game" class="screen">
+    <canvas id="lane"></canvas>
+    <div class="hud">
+      <button class="pbtn" id="btnPause" type="button" aria-label="Pause"><svg class="ic"><use href="#i-pause"/></svg></button>
+      <div class="score"><span id="hudScore">0</span></div>
+      <div class="gauge" id="gauge">
+        <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="3.6"/><circle id="gaugeArc" cx="20" cy="20" r="17" fill="none" stroke="url(#gAur)" stroke-width="3.6" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 20 20)"/></svg>
+        <svg class="gi" fill="#fff"><use href="#i-spark"/></svg><i id="gaugeLbl"></i>
+      </div>
+      <div class="bar" id="hudBar">
+        <div class="track"><i id="pgFill"></i></div>
+        <svg class="ms" id="ms0" style="left:40%"><use href="#i-star"/></svg>
+        <svg class="ms" id="ms1" style="left:65%"><use href="#i-star"/></svg>
+        <svg class="ms" id="ms2" style="left:85%"><use href="#i-star"/></svg>
+        <svg class="ms crown" id="ms3" style="left:100%"><use href="#i-crown"/></svg>
+      </div>
+    </div>
+    <div id="jd" class="jd"></div>
+    <div id="cb" class="cb"><b id="cbNum">0</b><small>COMBO</small></div>
+    <div id="cd" class="cd"></div>
+    <div id="feverBanner" class="fever-banner"><span>AURORA</span><em>score ×2</em></div>
+  </section>
+
+  <!-- ===================== RESULT ===================== -->
+  <section id="result" class="screen">
+    <div class="rays"></div>
+    <header class="rtitle">
+      <span class="done-pill" id="rPill">Complete</span>
+      <h2 id="rTitle">Ta Làm Mây Trời</h2>
+      <p><span id="rArtist">Original</span><i class="dot"></i><span class="lvpill" id="rLevel">Normal</span></p>
+    </header>
+    <div class="medal" id="rStars">
+      <svg class="rs s1"><use href="#i-star"/></svg><svg class="rs s2"><use href="#i-star"/></svg><svg class="rs s3"><use href="#i-star"/></svg>
+    </div>
+    <div class="scorebox">
+      <div class="rank" id="rRank"><span>A</span></div>
+      <div class="sc">
+        <small>Score</small>
+        <strong id="rScore">0</strong>
+        <div class="sub"><span id="rBest">Best 0</span><em class="newbest" id="rNew">New best!</em></div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="st gold"><b id="stPerfect">0</b><small>Perfect</small></div>
+      <div class="st aqua"><b id="stGood">0</b><small>Good</small></div>
+      <div class="st rose"><b id="stMiss">0</b><small>Miss</small></div>
+      <div class="st vio"><b id="stCombo">0</b><small>Combo</small></div>
+    </div>
+    <div class="acc"><span>Accuracy</span><div class="track"><i id="accFill"></i></div><b id="accVal">0%</b></div>
+    <div class="rewards" id="rewards">
+      <span class="rw"><svg class="ic" fill="url(#gGold)" stroke="#c97a14"><use href="#i-star"/></svg><b id="rwStar">+0</b></span>
+      <span class="rw" id="rwCrownBox"><svg class="ic" fill="url(#gCrown)" stroke="#c97a14"><use href="#i-crown"/></svg><b>+1</b></span>
+      <span class="rw"><svg class="ic" fill="url(#gGem)" stroke="#3a6fd8"><use href="#i-gem"/></svg><b id="rwGem">+0</b></span>
+    </div>
+    <div class="next" id="rNext"></div>
+    <footer class="rbar">
+      <button class="round" id="btnRHome" type="button" aria-label="Home"><svg class="ic"><use href="#i-home"/></svg></button>
+      <button class="btn next-btn" id="btnRNext" type="button"><span>NEXT</span><svg class="ic"><use href="#i-next"/></svg></button>
+      <button class="round" id="btnRReplay" type="button" aria-label="Replay"><svg class="ic"><use href="#i-replay"/></svg></button>
+    </footer>
+  </section>
+
+  <!-- ===================== PAUSE ===================== -->
+  <div id="pause" class="overlay">
+    <div class="sheet">
+      <h3>Paused</h3>
+      <button class="btn play wide" id="btnResume" type="button"><svg class="ic"><use href="#i-play"/></svg><span>Resume</span></button>
+      <div class="two">
+        <button class="btn ghost" id="btnRestart" type="button"><svg class="ic"><use href="#i-replay"/></svg><span>Restart</span></button>
+        <button class="btn ghost" id="btnQuit" type="button"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
+      </div>
+      <div class="opt">
+        <div><b>Audio offset</b><small>Adjust if notes feel out of sync</small></div>
+        <div class="step"><button type="button" id="offMinus">−</button><output id="offVal">0 ms</output><button type="button" id="offPlus">+</button></div>
+      </div>
+      <div class="opt">
+        <div><b>Autoplay demo</b><small>A bot plays so you can preview the effects</small></div>
+        <button class="sw" id="botSw" type="button" aria-label="Toggle autoplay"><i></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== SPLASH ===================== -->
+  <div id="splash" class="overlay on">
+    <div class="logo">
+      <svg viewBox="0 0 140 140" class="emblem">
+        <defs>
+          <linearGradient id="lgTile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6bff"/><stop offset=".55" stop-color="#c24bff"/><stop offset="1" stop-color="#ff62c8"/></linearGradient>
+          <linearGradient id="lgGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <linearGradient id="lgCloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcd0ff"/></linearGradient>
+        </defs>
+        <rect x="14" y="14" width="112" height="112" rx="32" fill="url(#lgTile)"/>
+        <rect x="14" y="14" width="112" height="112" rx="32" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2.5"/>
+        <path d="M30 34h80a18 18 0 0 1 18 18v6C108 52 56 52 14 62v-10A18 18 0 0 1 30 34z" fill="url(#lgGloss)" opacity=".6"/>
+        <path d="M38 92a15 15 0 0 1 2-29.8A22 22 0 0 1 82 58a17 17 0 0 1 20 17 14 14 0 0 1-3 17z" fill="url(#lgCloud)"/>
+        <path d="M63 86V62l22-5v22" fill="none" stroke="#7a3fe0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <ellipse cx="58" cy="87" rx="6.2" ry="5" fill="#7a3fe0"/><ellipse cx="80" cy="81" rx="6.2" ry="5" fill="#7a3fe0"/>
+        <g fill="#fff"><path d="M112 22l2.4 6.2 6.2 2.4-6.2 2.4-2.4 6.2-2.4-6.2-6.2-2.4 6.2-2.4z"/><path d="M26 108l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" opacity=".8"/></g>
+      </svg>
+      <h1>Mây Tiles</h1>
+      <p>Tap the melody, set the lanterns free</p>
+    </div>
+    <button class="btn play wide start" id="btnStart" type="button"><span>Tap to start</span></button>
+    <small class="hint">Best with headphones · PC: keys D F J K</small>
+  </div>
+
+  <canvas id="fx"></canvas>
+  <div id="toast" role="status"></div>
+  <div id="iris"></div>
+</main>
+</div>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/scene.js"></script>
+<script src="assets/js/art.js"></script>
+<script src="assets/js/audio.js"></script>
+<script src="assets/js/fx.js"></script>
+<script src="assets/js/game.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/chart.js"></script>
+<script src="assets/music/song.js"></script>
+<script src="assets/js/main.js"></script>
+</body>
+</html>
